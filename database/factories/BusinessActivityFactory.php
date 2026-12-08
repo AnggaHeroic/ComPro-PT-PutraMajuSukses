@@ -23,7 +23,6 @@ class BusinessActivityFactory extends Factory
 
         return [
             'service_category_id' => ServiceCategory::factory(),
-            'kbli_code' => null,
             'name' => Str::title($name),
             'slug' => Str::slug($name),
             'short_description' => fake()->sentence(),

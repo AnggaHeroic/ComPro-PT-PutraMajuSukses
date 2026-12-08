@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Helpers\CategoryIconHelper;
 use App\Models\BusinessActivity;
 use App\Models\ServiceCategory;
-use App\Support\CategoryIcons;
 use Illuminate\Database\Seeder;
 
 class ServiceCatalogSeeder extends Seeder
@@ -13,7 +13,6 @@ class ServiceCatalogSeeder extends Seeder
      * Data awal dipindahkan dari array statis ServiceController.
      * Idempoten: dicocokkan berdasarkan slug dan hanya MEMBUAT data yang belum ada,
      * sehingga perubahan admin lewat CMS tidak tertimpa saat seeder dijalankan ulang.
-     * kbli_code sengaja dikosongkan sampai kode resmi terverifikasi.
      */
     public function run(): void
     {
@@ -24,7 +23,7 @@ class ServiceCatalogSeeder extends Seeder
                     'name' => $data['name'],
                     'description' => $data['description'],
                     'image_path' => $data['image'],
-                    'icon' => CategoryIcons::forSlug($data['slug']),
+                    'icon' => CategoryIconHelper::forSlug($data['slug']),
                     'sort_order' => $categoryOrder + 1,
                     'is_published' => true,
                 ],

@@ -8,19 +8,20 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Riwayat aksi admin di dashboard. Nama admin disimpan juga agar riwayat tetap terbaca
-        // walau akunnya kelak dihapus.
         Schema::create('activity_logs', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
+            // Nama disimpan juga agar riwayat tetap terbaca walau akunnya dihapus.
             $table->string('user_name', 120);
             $table->string('action', 20);
-            $table->string('menu', 40);
-            $table->string('detail', 500)->nullable();
-            $table->timestamp('created_at')->useCurrent();
+            $table->string('subject_type');
+            $table->unsignedBigInteger('subject_id');
+            $table->string('subject_label')->nullable();
+            $table->json('changes')->nullable();
+            $table->timestamps();
 
             $table->index('created_at');
-            $table->index(['menu', 'created_at']);
+            $table->index(['subject_type', 'subject_id']);
             $table->index(['action', 'created_at']);
         });
     }

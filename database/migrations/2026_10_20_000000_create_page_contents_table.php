@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Hanya menyimpan teks yang diubah admin; teks bawaan ada di App\Support\PageContents.
+        // Hanya menyimpan teks yang diubah admin; teks bawaan ada di kode.
         Schema::create('page_contents', function (Blueprint $table) {
             $table->id();
             $table->string('page', 40);
