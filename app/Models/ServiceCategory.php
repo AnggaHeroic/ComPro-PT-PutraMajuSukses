@@ -2,12 +2,11 @@
 
 namespace App\Models;
 
+use App\Helpers\CategoryIconHelper;
+use App\Models\Concerns\LogsActivity;
 use App\Models\Concerns\ResolvesImageUrl;
-use App\Support\CategoryIcons;
-use App\Observers\ServiceCategoryObserver;
-use App\Support\Slug;
+use Database\Factories\ServiceCategoryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,31 +14,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['name', 'slug', 'description', 'image_path', 'icon', 'icon_image_path', 'sort_order', 'is_published'])]
-#[ObservedBy(ServiceCategoryObserver::class)]
 class ServiceCategory extends Model
 {
-    /** @use HasFactory<\Database\Factories\ServiceCategoryFactory> */
-    use HasFactory, ResolvesImageUrl;
-
-    /**
-     * Slug dibuat otomatis dari nama saat kategori diterbitkan. Draft tidak
-     * memiliki slug; slug yang sudah ada dipertahankan agar URL tidak berubah.
-     */
-    protected static function booted(): void
-    {
-        static::saving(function (self $category) {
-            if ($category->is_published && blank($category->slug)) {
-                $category->slug = Slug::unique(
-                    (string) $category->name,
-                    fn (string $slug) => static::query()
-                        ->where('slug', $slug)
-                        ->when($category->exists, fn ($query) => $query->whereKeyNot($category->getKey()))
-                        ->exists(),
-                    120,
-                );
-            }
-        });
-    }
+    /** @use HasFactory<ServiceCategoryFactory> */
+    use HasFactory, LogsActivity, ResolvesImageUrl;
 
     protected function casts(): array
     {
@@ -80,7 +58,25 @@ class ServiceCategory extends Model
     protected function resolvedIcon(): Attribute
     {
         return Attribute::get(
-            fn () => CategoryIcons::isValid($this->icon) ? $this->icon : CategoryIcons::forSlug($this->slug)
+            fn () => CategoryIconHelper::isValid($this->icon) ? $this->icon : CategoryIconHelper::forSlug($this->slug)
         );
+    }
+
+    public function activityFieldLabels(): array
+    {
+        return [
+            'name' => 'Nama', 'slug' => 'Alamat URL', 'description' => 'Deskripsi', 'image_path' => 'Gambar',
+            'icon' => 'Ikon', 'icon_image_path' => 'Ikon kustom', 'is_published' => 'Status',
+        ];
+    }
+
+    public function activityContext(string $event): array
+    {
+        return $event === 'created' ? ['status' => $this->statusLabel()] : [];
+    }
+
+    private function statusLabel(): string
+    {
+        return $this->is_published ? 'Terbit' : 'Draft';
     }
 }

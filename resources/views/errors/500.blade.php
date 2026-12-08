@@ -1,4 +1,4 @@
-@extends(\App\Support\ErrorLayout::name())
+@extends(\App\Helpers\ErrorLayoutHelper::name())
 
 @section('title', 'Terjadi Kesalahan Server')
 
@@ -52,18 +52,18 @@
                         <div class="mt-8 flex flex-wrap gap-3">
 
                             {{-- Back to Home --}}
-                            <x-button href="{{ url('/') }}">
+                            <x-web.button href="{{ url('/') }}">
                                 Kembali ke Beranda
-                                <x-icon name="arrow-right" class="h-4 w-4" />
-                            </x-button>
+                                <x-ui.icon name="arrow-right" class="h-4 w-4" />
+                            </x-web.button>
 
                             {{-- Retry --}}
-                            <x-button
+                            <x-web.button
                                 href="{{ url()->current() }}"
                                 variant="secondary"
                             >
                                 Coba Lagi
-                            </x-button>
+                            </x-web.button>
                         </div>
                     </div>
 
@@ -79,7 +79,7 @@
                             <div
                                 class="w-full max-w-[620px] text-primary"
                             >
-                                <x-icon name="error-500"
+                                <x-ui.icon name="error-500"
                                     class="h-auto w-full"
                                 />
                             </div>

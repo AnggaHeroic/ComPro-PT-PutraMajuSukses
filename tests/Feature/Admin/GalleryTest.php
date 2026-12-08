@@ -6,11 +6,9 @@ use App\Models\ActivityImage;
 use App\Models\BusinessActivity;
 use App\Models\ServiceCategory;
 use App\Models\User;
-use App\Services\ImageUploader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use InvalidArgumentException;
 use Tests\TestCase;
 
 class GalleryTest extends TestCase
@@ -162,40 +160,14 @@ class GalleryTest extends TestCase
 
     public function test_processing_failure_in_the_middle_of_a_batch_cleans_up_files_already_stored(): void
     {
-        $fake = new class extends ImageUploader
-        {
-            public int $calls = 0;
+        // Header PNG utuh tetapi isinya terpotong: lolos validasi, gagal saat diolah.
+        $source = UploadedFile::fake()->image('b.png', 50, 50);
+        $png = file_get_contents($source->getRealPath());
+        $broken = UploadedFile::fake()->createWithContent('b.png', substr($png, 0, 33));
 
-            /** @var list<string> */
-            public array $released = [];
-
-            public function store(UploadedFile $file, string $directory, ?int $maxWidth = null): string
-            {
-                if (++$this->calls === 2) {
-                    throw new InvalidArgumentException('gagal diproses');
-                }
-
-                $path = 'activities/gallery/pertama.webp';
-                Storage::disk('public')->put($path, 'x');
-
-                return $path;
-            }
-
-            public function release(?string $path): bool
-            {
-                $this->released[] = $path;
-                Storage::disk('public')->delete($path);
-
-                return true;
-            }
-        };
-        app()->instance(ImageUploader::class, $fake);
-
-        $this->post($this->url('/images'), ['images' => [$this->photo('a.jpg'), $this->photo('b.jpg')]])
+        $this->post($this->url('/images'), ['images' => [$this->photo('a.jpg'), $broken]])
             ->assertSessionHasErrors('images');
 
-        $this->assertSame(2, $fake->calls);
-        $this->assertSame(['activities/gallery/pertama.webp'], $fake->released);
         $this->assertSame(0, ActivityImage::count());
         $this->assertSame([], Storage::disk('public')->allFiles());
     }
@@ -411,7 +383,6 @@ class GalleryTest extends TestCase
             '/admin/activities/create' => route('admin.activities.index'),
             "/admin/activities/{$this->activity->id}/edit" => route('admin.activities.index', ['category' => $category->id]),
             $this->url() => route('admin.gallery.index', ['category' => $category->id]),
-            '/admin/profil' => route('admin.dashboard'),
         ];
 
         foreach ($pages as $url => $target) {

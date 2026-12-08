@@ -1,39 +1,22 @@
-@php
-    $publicRoute = ['home' => 'home', 'about' => 'about', 'contact' => 'contact', 'services' => 'services'][$page] ?? null;
-    $sectionKeys = array_keys($definition['sections']);
+@extends('layouts.app')
 
-    // Bagian yang memuat error validasi dibuka otomatis; selain itu bagian dari ?bagian= atau yang pertama.
-    $errorSection = null;
-    foreach ($definition['sections'] as $sectionKey => $section) {
-        foreach (array_keys($section['fields']) as $fieldKey) {
-            foreach ($errors->keys() as $errorKey) {
-                if ($errorKey === 'content.'.$fieldKey || $errorKey === 'image_'.$fieldKey || str_starts_with($errorKey, 'content.'.$fieldKey.'.')) {
-                    $errorSection ??= $sectionKey;
-                }
-            }
-        }
-    }
-    $requested = request('bagian');
-    $initialSection = $errorSection ?? (in_array($requested, $sectionKeys, true) ? $requested : $sectionKeys[0]);
-    $noPreview = ['seo']; // bagian yang tidak tampil di halaman
-@endphp
+@section('header')
+        <x-admin.page-header :title="'Konten '.$definition['label']">
+            {{ $definition['description'] }}
+            <x-slot:meta>
+                <x-admin.last-changed :subject="'page:'.$page" :since="$lastUpdatedAt" class="lg:border-l lg:border-gray-300 lg:pl-3" />
+            </x-slot:meta>
+        </x-admin.page-header>
+@endsection
 
-<x-app-layout>
-    <x-slot name="header">
-        <h1 class="font-display text-2xl font-bold text-gray-900">Konten {{ $definition['label'] }}</h1>
-        <div class="header-meta">
-            <p class="mt-0! min-w-0 text-sm text-gray-500">{{ $definition['description'] }}</p>
-            <x-admin.last-changed :subject="'page:'.$page" :since="\App\Models\PageContent::where('page', $page)->max('updated_at')" class="lg:border-l lg:border-gray-300 lg:pl-3" />
-        </div>
-    </x-slot>
-
-    <x-slot name="actions">
+@section('actions')
         <x-admin.back :href="route('admin.pages.index')" />
-        @if ($publicRoute)
-            <x-admin.button variant="secondary" :href="route($publicRoute)" target="_blank" rel="noopener" size="sm" class="max-sm:hidden">Lihat halaman</x-admin.button>
+        @if (Route::has($page))
+            <x-ui.button variant="secondary" :href="route($page)" target="_blank" rel="noopener" size="sm" class="max-sm:hidden">Lihat halaman</x-ui.button>
         @endif
-    </x-slot>
+@endsection
 
+@section('content')
     <form
         method="POST"
         action="{{ route('admin.pages.update', $page) }}"
@@ -103,92 +86,7 @@
 
                                 <div class="space-y-6">
                                     @foreach ($section['fields'] as $key => $field)
-                                        @php
-                                            $type = $field['type'] ?? 'text';
-                                            $isText = in_array($type, ['text', 'textarea', 'title'], true);
-                                            $max = $field['max'] ?? 200;
-                                            $optional = $field['optional'] ?? false;
-                                            $value = old('content.'.$key, $isText ? $content($key) : null);
-                                            $messages = collect($errors->getMessages())
-                                                ->filter(fn ($m, $errorKey) => $errorKey === 'content.'.$key || $errorKey === 'image_'.$key || str_starts_with($errorKey, 'content.'.$key.'.'))
-                                                ->flatten()->unique()->all();
-                                        @endphp
-
-                                        @if ($isText)
-                                            <div x-data="{ n: {{ mb_strlen((string) $value) }} }" @input="n = $event.target.value.length">
-                                                {{-- Label + penghitung karakter --}}
-                                                <div class="mb-1.5 flex items-baseline justify-between gap-3">
-                                                    <label for="content_{{ $key }}" class="block text-sm font-medium text-gray-700">
-                                                        {{ $field['label'] }}
-                                                        @unless ($optional)<span class="text-primary" title="Wajib diisi" aria-hidden="true">*</span>@endunless
-                                                    </label>
-                                                    <span class="text-xs tabular-nums text-gray-400" :class="n > {{ (int) ($max * 0.9) }} && 'font-semibold text-amber-600'" x-text="n + '/{{ $max }}'"></span>
-                                                </div>
-
-                                                @if ($type === 'title')
-                                                    <x-admin.fields.title :id="'content_'.$key" :name="'content['.$key.']'" :value="$value" :max="$max" />
-                                                @elseif ($type === 'textarea')
-                                                    <x-form.textarea :id="'content_'.$key" :name="'content['.$key.']'" rows="4" :maxlength="$max" :required="! $optional">{{ $value }}</x-form.textarea>
-                                                @else
-                                                    <x-form.input :id="'content_'.$key" :name="'content['.$key.']'" type="text" :value="$value" :maxlength="$max" :required="! $optional" />
-                                                @endif
-
-                                                @if (! empty($field['hint']))
-                                                    <p class="mt-1.5 flex gap-1.5 text-xs leading-5 text-gray-500">
-                                                        <x-icon name="info" class="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400" />
-                                                        <span>{{ $field['hint'] }}</span>
-                                                    </p>
-                                                @endif
-                                                <x-form.error :messages="$messages" class="mt-2" />
-                                            </div>
-                                        @elseif ($type === 'image')
-                                            <div>
-                                                @php($custom = $content->customImagePath($key))
-                                                <x-admin.fields.image
-                                                    :name="'image_'.$key"
-                                                    :remove-name="'remove_image_'.$key"
-                                                    :label="$field['label']"
-                                                    :current="$content->image($key)"
-                                                    :removable="$custom !== null"
-                                                    :fallback="$custom !== null ? $content->defaultImage($key) : null"
-                                                    remove-label="Kembalikan gambar bawaan"
-                                                    :hint="$field['hint'] ?? null"
-                                                />
-                                            </div>
-                                        @else
-                                            <div>
-                                                <p class="mb-1.5 text-sm font-medium text-gray-700">{{ $field['label'] }}</p>
-
-                                                @if ($type === 'list')
-                                                    <x-admin.fields.list
-                                                        :name="'content['.$key.'][]'"
-                                                        :items="old('content.'.$key, $content->list($key))"
-                                                        :item-label="$field['item_label'] ?? 'Butir'"
-                                                        :max="$max"
-                                                        :max-items="$field['max_items'] ?? 10"
-                                                        :min-items="$field['min_items'] ?? 1"
-                                                    />
-                                                @elseif ($type === 'cards')
-                                                    <x-admin.fields.card-list
-                                                        :name="'content['.$key.']'"
-                                                        :items="old('content.'.$key, $content->cards($key))"
-                                                        :item-label="$field['item_label'] ?? 'Butir'"
-                                                        :max-title="$field['max_title'] ?? 60"
-                                                        :max-text="$field['max_text'] ?? 300"
-                                                        :single-line="$field['single_line'] ?? false"
-                                                        :title-placeholder="$field['title_placeholder'] ?? 'Judul'"
-                                                        :text-placeholder="$field['text_placeholder'] ?? 'Uraian'"
-                                                        :max-items="$field['max_items'] ?? 10"
-                                                        :min-items="$field['min_items'] ?? 1"
-                                                    />
-                                                @endif
-
-                                                @if (! empty($field['hint']))
-                                                    <p class="mt-1.5 text-xs leading-5 text-gray-500">{{ $field['hint'] }}</p>
-                                                @endif
-                                                <x-form.error :messages="$messages" class="mt-2" />
-                                            </div>
-                                        @endif
+                                        <x-admin.content-field :key-name="$key" :field="$field" :content="$content" />
                                     @endforeach
                                 </div>
                             </x-admin.card>
@@ -197,7 +95,7 @@
                             <div class="mt-4 flex items-center justify-between gap-3 text-sm">
                                 @if (! $loop->first)
                                     <button type="button" @click="select('{{ $sectionKeys[$loop->index - 1] }}')" class="inline-flex items-center gap-1 font-medium text-gray-600 transition hover:text-primary focus:outline-none focus-visible:text-primary" title="{{ $definition['sections'][$sectionKeys[$loop->index - 1]]['label'] }}">
-                                        <x-icon name="chevron-left" class="h-4 w-4" />
+                                        <x-ui.icon name="chevron-left" class="h-4 w-4" />
                                         Sebelumnya
                                     </button>
                                 @else
@@ -206,7 +104,7 @@
                                 @if (! $loop->last)
                                     <button type="button" @click="select('{{ $sectionKeys[$loop->index + 1] }}')" class="inline-flex items-center gap-1 font-medium text-gray-600 transition hover:text-primary focus:outline-none focus-visible:text-primary" title="{{ $definition['sections'][$sectionKeys[$loop->index + 1]]['label'] }}">
                                         Berikutnya
-                                        <x-icon name="chevron-right" class="h-4 w-4" />
+                                        <x-ui.icon name="chevron-right" class="h-4 w-4" />
                                     </button>
                                 @endif
                             </div>
@@ -248,7 +146,7 @@
                 data-confirm-second-tone="primary"
             >
                 @csrf
-                <x-admin.button variant="secondary" type="submit" size="sm" class="w-40">Setel default</x-admin.button>
+                <x-ui.button variant="secondary" type="submit" size="sm" class="w-40">Setel default</x-ui.button>
             </form>
 
             <form
@@ -264,7 +162,7 @@
             >
                 @csrf
                 @method('DELETE')
-                <x-admin.button variant="secondary" type="submit" size="sm" class="border-red-300! text-red-700! hover:border-red-400! hover:bg-red-50! w-40">Reset default</x-admin.button>
+                <x-ui.button variant="secondary" type="submit" size="sm" class="border-red-300! text-red-700! hover:border-red-400! hover:bg-red-50! w-40">Reset default</x-ui.button>
             </form>
 
             @if ($content->hasCustomDefaults())
@@ -285,4 +183,4 @@
             @endif
         </div>
     </section>
-</x-app-layout>
+@endsection

@@ -8,7 +8,7 @@
 
         <title>Masuk — Admin {{ config('app.name') }}</title>
 
-        <x-favicon />
+        <x-ui.favicon />
 
         @vite(['resources/css/app.css', 'resources/js/admin.js'])
     </head>
@@ -18,16 +18,16 @@
             {{-- Brand panel --}}
             <aside class="relative hidden overflow-hidden bg-primary-dark text-white lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16">
                 {{-- Decorative layers --}}
-                <div class="pointer-events-none absolute inset-0 bg-linear-to-br from-primary via-primary-dark to-[#6e0f0e]"></div>
+                <div class="pointer-events-none absolute inset-0 bg-linear-to-br from-primary via-primary-dark to-primary-darker"></div>
                 <div
                     class="pointer-events-none absolute inset-0 opacity-[0.12]"
                     style="background-image: linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px); background-size: 48px 48px; mask-image: radial-gradient(ellipse at 30% 30%, #000 10%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse at 30% 30%, #000 10%, transparent 75%);"
                 ></div>
-                <x-icon name="house" class="pointer-events-none absolute -bottom-16 -right-16 size-md text-white/[0.07]" />
+                <x-ui.icon name="house" class="pointer-events-none absolute -bottom-16 -right-16 size-md text-white/[0.07]" />
 
                 <div class="relative">
                     <a href="{{ route('home') }}" class="inline-flex items-center rounded bg-white p-2" aria-label="Kembali ke website">
-                        <x-application-logo class="h-10 w-auto" />
+                        <x-ui.application-logo class="h-10 w-auto" />
                     </a>
                 </div>
 
@@ -66,15 +66,15 @@
 
                                     <div class="grid grid-cols-3 gap-2.5">
                                         <div class="space-y-2 rounded-sm border border-white/15 bg-white/5 p-2.5">
-                                            <x-icon name="computer" class="h-4 w-4 text-white/70" />
+                                            <x-ui.icon name="computer" class="h-4 w-4 text-white/70" />
                                             <span class="block h-1.5 w-2/3 rounded-full bg-white/30"></span>
                                         </div>
                                         <div class="space-y-2 rounded-sm border border-white/15 bg-white/5 p-2.5">
-                                            <x-icon name="warehouse" class="h-4 w-4 text-white/70" />
+                                            <x-ui.icon name="warehouse" class="h-4 w-4 text-white/70" />
                                             <span class="block h-1.5 w-2/3 rounded-full bg-white/30"></span>
                                         </div>
                                         <div class="space-y-2 rounded-sm border border-white/15 bg-white/5 p-2.5">
-                                            <x-icon name="gearcog" class="h-4 w-4 text-white/70" />
+                                            <x-ui.icon name="gearcog" class="h-4 w-4 text-white/70" />
                                             <span class="block h-1.5 w-2/3 rounded-full bg-white/30"></span>
                                         </div>
                                     </div>
@@ -92,10 +92,10 @@
                         <div class="absolute -bottom-6 -right-4 w-36 rounded border border-white/25 bg-primary-dark/80 p-2.5 backdrop-blur-md">
                             <div class="grid grid-cols-2 gap-1.5">
                                 <span class="flex h-9 items-center justify-center rounded-sm bg-white/20 text-white/80">
-                                    <x-icon name="image" class="h-4 w-4" stroke-width="1.5" />
+                                    <x-ui.icon name="image" class="h-4 w-4" stroke-width="1.5" />
                                 </span>
                                 <span class="flex h-9 items-center justify-center rounded-sm bg-white/10 text-white/60">
-                                    <x-icon name="image" class="h-4 w-4" stroke-width="1.5" />
+                                    <x-ui.icon name="image" class="h-4 w-4" stroke-width="1.5" />
                                 </span>
                             </div>
                             <span class="mt-2 block h-1.5 w-2/3 rounded-full bg-white/40"></span>
@@ -110,13 +110,13 @@
             <main class="flex flex-col justify-center bg-surface px-6 py-10 sm:px-12">
                 <div class="mx-auto w-full max-w-sm">
                     <a href="{{ route('home') }}" class="mb-10 inline-block lg:hidden" aria-label="Kembali ke website">
-                        <x-application-logo class="h-14 w-auto mix-blend-multiply" />
+                        <x-ui.application-logo class="h-14 w-auto mix-blend-multiply" />
                     </a>
 
-                    {{ $slot }}
+                    @yield('content')
 
                     <a href="{{ route('home') }}" class="mt-8 inline-flex items-center gap-1.5 text-sm text-gray-500 transition hover:text-primary">
-                        <x-icon name="arrow-left" class="h-4 w-4" />
+                        <x-ui.icon name="arrow-left" class="h-4 w-4" />
                         Kembali ke website
                     </a>
                 </div>

@@ -1,21 +1,22 @@
-<x-app-layout>
-    <x-slot name="header">
-        <h1 class="font-display text-2xl font-bold text-gray-900">Galeri</h1>
-        <p class="mt-1 text-sm text-gray-500">Pilih aktivitas usaha untuk mengelola foto dokumentasinya.</p>
-    </x-slot>
+@extends('layouts.app')
 
+@section('header')
+        <x-admin.page-header title="Galeri">Pilih aktivitas usaha untuk mengelola foto dokumentasinya.</x-admin.page-header>
+@endsection
+
+@section('content')
     <div class="overflow-hidden rounded border border-gray-200 bg-white shadow-sm">
     <form method="GET" action="{{ route('admin.gallery.index') }}" class="admin-filterbar">
-        <x-form.select name="category" class="w-full sm:w-56" onchange="this.form.submit()" aria-label="Filter kategori">
+        <x-ui.select name="category" class="w-full sm:w-56" onchange="this.form.submit()" aria-label="Filter kategori">
             <option value="">Semua kategori</option>
             @foreach ($categories as $category)
                 <option value="{{ $category->id }}" @selected($categoryId === $category->id)>{{ $category->name }}</option>
             @endforeach
-        </x-form.select>
+        </x-ui.select>
 
-        <x-admin.search :value="$search" placeholder="Cari nama, alamat URL, atau KBLI..." />
+        <x-admin.search :value="$search" placeholder="Cari nama atau alamat URL..." />
 
-        <x-admin.button variant="secondary" type="submit">Cari</x-admin.button>
+        <x-ui.button variant="secondary" type="submit">Cari</x-ui.button>
 
                 {{-- Jumlah data: baris sendiri di bawah pencarian pada mobile --}}
                 <div class="flex w-full items-center gap-2 sm:w-auto">
@@ -27,7 +28,7 @@
     </form>
 
     <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200 text-sm">
+            <x-admin.table>
                 <thead class="admin-thead">
                     <tr>
                         <th class="px-4 py-3">Aktivitas</th>
@@ -48,9 +49,6 @@
                                     </span>
                                     <div class="min-w-0">
                                         <p class="max-w-md font-medium leading-snug text-gray-900">{{ $activity->name }}</p>
-                                        @if ($activity->kbli_code)
-                                            <p class="mt-0.5 font-mono text-xs text-gray-500">KBLI {{ $activity->kbli_code }}</p>
-                                        @endif
                                     </div>
                                 </div>
                             </td>
@@ -60,7 +58,7 @@
                             <td class="px-4 py-3 text-center">
                                 @if ($activity->images_count > 0)
                                     <span class="inline-flex items-center gap-1 rounded-sm bg-primary-light px-2 py-0.5 text-xs font-semibold text-primary-dark">
-                                        <x-icon name="image" class="h-3 w-3" />
+                                        <x-ui.icon name="image" class="h-3 w-3" />
                                         {{ $activity->images_count }}
                                     </span>
                                 @else
@@ -70,7 +68,7 @@
                             <td class="px-4 py-3 text-center">
                                 <a href="{{ route('admin.gallery.show', $activity) }}" class="inline-flex items-center gap-1.5 whitespace-nowrap rounded bg-secondary-dark px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-primary">
                                     Kelola galeri
-                                    <x-icon name="arrow-forward" class="h-3.5 w-3.5" />
+                                    <x-ui.icon name="arrow-forward" class="h-3.5 w-3.5" />
                                 </a>
                             </td>
                         </tr>
@@ -86,7 +84,7 @@
                         </tr>
                     @endforelse
                 </tbody>
-            </table>
+            </x-admin.table>
         </div>
 
         @if ($activities->hasPages())
@@ -95,4 +93,4 @@
             </div>
         @endif
     </div>
-</x-app-layout>
+@endsection

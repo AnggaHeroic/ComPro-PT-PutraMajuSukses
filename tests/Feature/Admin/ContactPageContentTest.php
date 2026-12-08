@@ -4,7 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\PageContent;
 use App\Models\User;
-use App\Support\PageContents;
+use App\Services\PageContentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -26,7 +26,7 @@ class ContactPageContentTest extends TestCase
     private function texts(array $overrides = []): array
     {
         $texts = [];
-        foreach (PageContents::fields('contact') as $key => $field) {
+        foreach (app(PageContentService::class)->fields('contact') as $key => $field) {
             if (($field['type'] ?? 'text') !== 'image') {
                 $texts[$key] = $field['default'];
             }
@@ -125,8 +125,9 @@ class ContactPageContentTest extends TestCase
         $this->assertStringContainsString('<span class="text-primary">Kami</span>', $html);
         $this->assertStringContainsString('&lt;b&gt;sekarang&lt;/b&gt;', $html);
         $this->assertStringContainsString('Tulis Email', $html);
-        // Foto yang sama dipakai di semua tempat (latar desktop, foto mobile, latar bagian bawah).
-        $this->assertSame(3, substr_count($html, Storage::disk('public')->url($path)));
+        // Foto yang sama dipakai di latar desktop, foto mobile, latar bagian bawah, dan gambar saat tautan dibagikan.
+        $this->assertSame(4, substr_count($html, Storage::disk('public')->url($path)));
+        $this->assertStringContainsString('<meta property="og:image" content="'.url(Storage::disk('public')->url($path)).'">', $html);
     }
 
     public function test_reset_restores_defaults_and_removes_the_uploaded_photo(): void
@@ -163,7 +164,8 @@ class ContactPageContentTest extends TestCase
     {
         auth()->logout();
         $default = $this->get('/tentang-kami')->getContent();
-        $this->assertSame(2, substr_count($default, asset('images/logo.png')) - substr_count($default, 'rel="icon"'));
+        // Hanya tag gambar; og:image dan data terstruktur memakai logo yang sama.
+        $this->assertSame(2, substr_count($default, 'src="'.asset('images/logo.png').'"'));
         $this->assertStringContainsString('beragam kebutuhan pelanggan dan mitra bisnis.', $default);
 
         $this->actingAs(User::first());
@@ -225,9 +227,9 @@ class ContactPageContentTest extends TestCase
         $this->assertStringContainsString('<link rel="icon" href="'.$url.'">', $login);
         $this->assertStringNotContainsString($default, $login);
 
-        // Halaman publik: favicon + navbar + footer.
+        // Halaman publik: navbar + footer (favicon diperiksa di atas).
         $home = $this->get('/')->getContent();
         $this->assertStringContainsString('<link rel="icon" href="'.$url.'">', $home);
-        $this->assertSame(3, substr_count($home, $url));
+        $this->assertSame(2, substr_count($home, 'src="'.$url.'"'));
     }
 }

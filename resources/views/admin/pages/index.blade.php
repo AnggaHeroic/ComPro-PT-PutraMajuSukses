@@ -7,14 +7,15 @@
     ];
 @endphp
 
-<x-app-layout>
-    <x-slot name="header">
-        <h1 class="font-display text-2xl font-bold text-gray-900">Konten Halaman</h1>
-        <p class="mt-1 text-sm text-gray-500">Ubah teks dan foto pada halaman website. Tata letak dan desain tidak berubah.</p>
-    </x-slot>
+@extends('layouts.app')
 
+@section('header')
+        <x-admin.page-header title="Konten Halaman">Ubah teks dan foto pada halaman website. Tata letak dan desain tidak berubah.</x-admin.page-header>
+@endsection
+
+@section('content')
     <div class="mb-6 flex gap-3 rounded-sm border border-gray-300 bg-white p-4 text-sm text-gray-600">
-        <x-icon name="info" class="mt-0.5 h-5 w-5 shrink-0 text-primary" stroke-width="1.7" />
+        <x-ui.icon name="info" class="mt-0.5 h-5 w-5 shrink-0 text-primary" stroke-width="1.7" />
         <p>Pilih halaman yang ingin dikelola, buka tab bagian untuk mengubah konten di dalamnya. Daftar kategori dan aktivitas usaha dikelola terpisah melalui menu <a href="{{ route('admin.categories.index') }}" class="font-medium text-primary hover:underline">Kategori</a> dan <a href="{{ route('admin.activities.index') }}" class="font-medium text-primary hover:underline">Aktivitas Usaha</a>.</p>
     </div>
 
@@ -33,9 +34,9 @@
 
                 <div class="flex items-center justify-between gap-4 border-t border-gray-200 bg-gray-50 px-5 py-3">
                     <p class="text-xs text-gray-500">{{ count($page['sections']) }} bagian</p>
-                    <x-admin.button :href="route('admin.pages.edit', $key)" size="sm">Kelola</x-admin.button>
+                    <x-ui.button :href="route('admin.pages.edit', $key)" size="sm">Kelola</x-ui.button>
                 </div>
             </section>
         @endforeach
     </div>
-</x-app-layout>
+@endsection

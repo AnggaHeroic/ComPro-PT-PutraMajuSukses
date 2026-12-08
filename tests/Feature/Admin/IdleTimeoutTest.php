@@ -4,7 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\ActivityLog;
 use App\Models\User;
-use App\Support\IdleSession;
+use App\Services\IdleSessionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -34,7 +34,7 @@ class IdleTimeoutTest extends TestCase
     private function idleFor(int $minutes): static
     {
         return $this->actingAs($this->admin)->withSession([
-            IdleSession::KEY => now()->subMinutes($minutes)->timestamp,
+            IdleSessionService::KEY => now()->subMinutes($minutes)->timestamp,
         ]);
     }
 
@@ -81,7 +81,7 @@ class IdleTimeoutTest extends TestCase
     public function test_each_admin_request_restarts_the_countdown(): void
     {
         $this->idleFor(20)->get('/admin')->assertOk();
-        $this->assertSame(now()->timestamp, session(IdleSession::KEY));
+        $this->assertSame(now()->timestamp, session(IdleSessionService::KEY));
 
         // 25 menit setelah permintaan tadi (total 45 dari awal): masih aktif karena hitungan diulang.
         Carbon::setTestNow(now()->addMinutes(25));
@@ -93,7 +93,7 @@ class IdleTimeoutTest extends TestCase
     {
         $this->actingAs($this->admin)->get('/admin')->assertOk();
 
-        $this->assertSame(now()->timestamp, session(IdleSession::KEY));
+        $this->assertSame(now()->timestamp, session(IdleSessionService::KEY));
         $this->assertSame(0, ActivityLog::where('action', 'timeout')->count());
     }
 
@@ -108,22 +108,18 @@ class IdleTimeoutTest extends TestCase
         $this->assertSame(1, ActivityLog::where('action', 'timeout')->count());
     }
 
-    public function test_every_admin_area_is_protected_including_the_password_form(): void
+    public function test_every_admin_area_is_protected(): void
     {
-        foreach (['/admin', '/admin/categories', '/admin/activities', '/admin/gallery', '/admin/pages', '/admin/pages/about', '/admin/activity-log', '/admin/profil'] as $url) {
+        foreach (['/admin', '/admin/categories', '/admin/activities', '/admin/gallery', '/admin/pages', '/admin/pages/about', '/admin/activity-log'] as $url) {
             $this->idleFor(40)->get($url)->assertRedirect('/login');
             $this->assertGuest();
         }
-
-        $this->idleFor(40)->put('/password', ['current_password' => 'rahasia-123', 'password' => 'baru-12345678', 'password_confirmation' => 'baru-12345678'])
-            ->assertRedirect('/login');
-        $this->assertTrue(password_verify('rahasia-123', $this->admin->fresh()->password));
     }
 
     public function test_keep_alive_refreshes_the_clock_so_a_long_form_session_survives(): void
     {
         $this->idleFor(25)->post('/admin/keep-alive')->assertNoContent();
-        $this->assertSame(now()->timestamp, session(IdleSession::KEY));
+        $this->assertSame(now()->timestamp, session(IdleSessionService::KEY));
 
         Carbon::setTestNow(now()->addMinutes(20));
         $this->get('/admin/pages/about')->assertOk();
@@ -176,8 +172,8 @@ class IdleTimeoutTest extends TestCase
         $this->get('/')->assertDontSee('idleGuard(', false);
         $this->get('/login')->assertDontSee('idleGuard(', false);
 
-        $js = file_get_contents(resource_path('js/admin.js'));
-        $this->assertStringContainsString("Alpine.data('idleGuard'", $js);
+        $js = file_get_contents(resource_path('js/idle-guard.js'));
+        $this->assertStringContainsString("Alpine.data('idleGuard', idleGuard)", file_get_contents(resource_path('js/admin.js')));
         $this->assertStringContainsString("'admin-last-activity'", $js);
         // Selama peringatan tampil, aktivitas biasa diabaikan; hanya "Tetap masuk" (touch dipaksa) yang melanjutkan sesi.
         $this->assertStringContainsString('if (this.remaining !== null && !force) return;', $js);
@@ -202,13 +198,13 @@ class IdleTimeoutTest extends TestCase
         // Peringatan dimulai setelah browser menghitung 28 menit tanpa aktivitas.
         $this->idleFor(2)->postJson('/admin/idle-warning', ['idle' => 28 * 60])->assertNoContent();
 
-        $this->assertSame(now()->timestamp - 28 * 60, session(IdleSession::KEY));
-        $this->assertTrue((bool) session(IdleSession::WARNING_KEY));
+        $this->assertSame(now()->timestamp - 28 * 60, session(IdleSessionService::KEY));
+        $this->assertTrue((bool) session(IdleSessionService::WARNING_KEY));
 
         // Berpindah halaman atau memuat ulang selama peringatan tidak menyegarkan jam sesi.
         foreach (['/admin/categories', '/admin/pages', '/admin'] as $url) {
             $this->get($url)->assertOk();
-            $this->assertSame(now()->timestamp - 28 * 60, session(IdleSession::KEY), $url);
+            $this->assertSame(now()->timestamp - 28 * 60, session(IdleSessionService::KEY), $url);
         }
 
         // Dua menit kemudian (total 30), halaman berikutnya mengeluarkan admin dan tercatat.
@@ -224,22 +220,22 @@ class IdleTimeoutTest extends TestCase
 
         $this->post('/admin/keep-alive')->assertNoContent();
 
-        $this->assertNull(session(IdleSession::WARNING_KEY));
-        $this->assertSame(now()->timestamp, session(IdleSession::KEY));
+        $this->assertNull(session(IdleSessionService::WARNING_KEY));
+        $this->assertSame(now()->timestamp, session(IdleSessionService::KEY));
 
         // Setelah itu halaman kembali menyegarkan jam seperti biasa.
         Carbon::setTestNow(now()->addMinutes(10));
         $this->get('/admin')->assertOk();
-        $this->assertSame(now()->timestamp, session(IdleSession::KEY));
+        $this->assertSame(now()->timestamp, session(IdleSessionService::KEY));
     }
 
     public function test_warning_idle_value_is_clamped_and_requires_a_logged_in_admin(): void
     {
         $this->idleFor(2)->postJson('/admin/idle-warning', ['idle' => 99999])->assertNoContent();
-        $this->assertSame(now()->timestamp - 30 * 60, session(IdleSession::KEY));
+        $this->assertSame(now()->timestamp - 30 * 60, session(IdleSessionService::KEY));
 
         $this->idleFor(2)->postJson('/admin/idle-warning', ['idle' => -50])->assertNoContent();
-        $this->assertSame(now()->timestamp, session(IdleSession::KEY));
+        $this->assertSame(now()->timestamp, session(IdleSessionService::KEY));
 
         auth()->logout();
         $this->postJson('/admin/idle-warning', ['idle' => 100])->assertUnauthorized();
@@ -247,7 +243,7 @@ class IdleTimeoutTest extends TestCase
 
     public function test_the_browser_guard_keeps_the_warning_across_pages_and_reloads(): void
     {
-        $js = file_get_contents(resource_path('js/admin.js'));
+        $js = file_get_contents(resource_path('js/idle-guard.js'));
 
         // Memuat halaman tidak mengulang hitungan bila peringatan sedang berjalan.
         $this->assertStringContainsString('if (Date.now() - this.lastActivity() < warningFrom) {', $js);

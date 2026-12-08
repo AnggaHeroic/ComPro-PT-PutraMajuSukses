@@ -29,7 +29,6 @@ class ConfirmDialogTest extends TestCase
             '/admin', '/admin/categories', '/admin/categories/create', "/admin/categories/{$category->id}/edit",
             '/admin/activities', '/admin/activities/create', "/admin/activities/{$activity->id}/edit",
             '/admin/gallery', "/admin/gallery/{$activity->id}", '/admin/pages', '/admin/pages/home', '/admin/pages/about',
-            '/admin/profil',
         ] as $url) {
             $this->get($url)
                 ->assertOk()
@@ -77,15 +76,14 @@ class ConfirmDialogTest extends TestCase
 
     public function test_confirmation_logic_is_wired_in_the_script(): void
     {
-        $js = file_get_contents(resource_path('js/admin.js'));
+        $js = file_get_contents(resource_path('js/confirm.js')).file_get_contents(resource_path('js/reorder-list.js'));
 
         $this->assertStringContainsString("Alpine.store('confirm'", $js);
         $this->assertMatchesRegularExpression("/document\.addEventListener\(\s*'submit'/", $js);
         $this->assertStringContainsString("method === 'GET'", $js);
         // Urutan hasil seret hanya ditampung; konfirmasi muncul saat Selesai ditekan.
-        $this->assertStringContainsString('this.stage(row.dataset.group)', $js);
+        $this->assertStringContainsString('this.stage()', $js);
         $this->assertStringContainsString('async finish(url)', $js);
-        $this->assertStringNotContainsString('this.save(row.dataset.group)', $js);
         $this->assertStringNotContainsString('confirmThenSave', $js);
         $this->assertStringContainsString("secondaryLabel: 'Buang perubahan'", $js);
         $this->assertStringContainsString('async cancel(url)', $js);

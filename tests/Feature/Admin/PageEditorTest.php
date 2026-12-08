@@ -4,7 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\PageContent;
 use App\Models\User;
-use App\Support\PageContents;
+use App\Services\PageContentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -23,7 +23,7 @@ class PageEditorTest extends TestCase
     private function texts(string $page, array $overrides = []): array
     {
         $texts = [];
-        foreach (PageContents::fields($page) as $key => $field) {
+        foreach (app(PageContentService::class)->fields($page) as $key => $field) {
             if (($field['type'] ?? 'text') !== 'image') {
                 $texts[$key] = $field['default'];
             }
@@ -36,7 +36,7 @@ class PageEditorTest extends TestCase
     {
         $response = $this->get('/admin/pages/about')->assertOk();
 
-        foreach (PageContents::definitions()['about']['sections'] as $key => $section) {
+        foreach (config('page_contents')['about']['sections'] as $key => $section) {
             $response->assertSee('id="tab-'.$key.'"', false)->assertSee($section['label']);
         }
 
@@ -127,7 +127,7 @@ class PageEditorTest extends TestCase
 
     public function test_preview_covers_every_section_of_every_page_and_leaves_public_pages_clean(): void
     {
-        foreach (PageContents::definitions() as $page => $definition) {
+        foreach (config('page_contents') as $page => $definition) {
             foreach (array_keys($definition['sections']) as $section) {
                 $html = $this->post("/admin/pages/{$page}/preview/{$section}", $this->texts($page))->assertOk()->getContent();
 

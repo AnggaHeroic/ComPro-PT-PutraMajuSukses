@@ -2,18 +2,15 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Helpers\RedirectHelper;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Admin\BusinessActivityRequest;
-use App\Http\Requests\Admin\ReorderItemsRequest;
-use App\Models\ActivityLog;
+use App\Http\Requests\Admin\ListFilterRequest;
+use App\Http\Requests\Admin\ReorderActivitiesRequest;
+use App\Http\Requests\Admin\StoreBusinessActivityRequest;
+use App\Http\Requests\Admin\UpdateBusinessActivityRequest;
 use App\Models\BusinessActivity;
-use App\Models\ServiceCategory;
-use App\Services\ImageUploader;
-use App\Support\ActivityLogger;
-use App\Support\Reorder;
-use App\Support\SaveRedirect;
-use App\Support\StatusFilter;
-use Illuminate\Http\JsonResponse;
+use App\Services\BusinessActivityService;
+use App\Services\ServiceCategoryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -24,40 +21,32 @@ class BusinessActivityController extends Controller
 {
     private const NON_COLUMN_FIELDS = ['image', 'remove_image', 'status'];
 
-    public function index(Request $request): View
-    {
-        $search = trim((string) $request->query('q'));
-        $categoryId = $request->integer('category') ?: null;
-        $status = StatusFilter::fromRequest($request);
-        $counts = StatusFilter::counts(
-            BusinessActivity::query()->when($categoryId, fn ($query) => $query->where('service_category_id', $categoryId))
-        );
+    public function __construct(
+        private BusinessActivityService $activityService,
+        private ServiceCategoryService $categoryService,
+    ) {}
 
-        // Mode atur urutan: tanpa pencarian/filter status; semua baris dimuat agar urutan per kategori utuh.
+    public function index(ListFilterRequest $request): View
+    {
+        $search = (string) $request->validated('q');
+        $categoryId = $request->validated('category');
+        $status = $request->validated('status');
+
+        // Mode atur urutan hanya tanpa pencarian/filter status agar urutan per kategori utuh.
         $reorder = $request->boolean('reorder') && $search === '' && $status === null;
 
-        $query = BusinessActivity::query()
-            ->tap(fn ($query) => StatusFilter::apply($query, $status))
-            ->with('category:id,name,slug')
-            ->withCount('images')
-            ->when($categoryId, fn ($query) => $query->where('service_category_id', $categoryId))
-            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search) {
-                $query->where('name', 'like', "%{$search}%")
-                    ->orWhere('slug', 'like', "%{$search}%")
-                    ->orWhere('kbli_code', 'like', "%{$search}%");
-            }))
-            ->orderBy('service_category_id')
-            ->ordered();
-
-        $activities = $reorder ? $query->get() : $query->paginate(15)->withQueryString();
+        $activities = $reorder
+            ? $this->activityService->all($categoryId)
+            : $this->activityService->paginate($search, $categoryId, $status)->withQueryString();
 
         return view('admin.activities.index', [
             'activities' => $activities,
-            'categories' => ServiceCategory::ordered()->get(['id', 'name']),
+            'positions' => $reorder ? $this->activityService->positions($activities) : [],
+            'categories' => $this->categoryService->options(),
+            'counts' => $this->activityService->statusCounts($categoryId),
             'search' => $search,
             'categoryId' => $categoryId,
             'status' => $status,
-            'counts' => $counts,
             'reorder' => $reorder,
         ]);
     }
@@ -66,111 +55,91 @@ class BusinessActivityController extends Controller
     {
         $categoryId = $request->integer('category') ?: null;
 
-        $activity = new BusinessActivity([
-            'service_category_id' => $categoryId,
-            'sort_order' => $categoryId
-                ? (int) BusinessActivity::where('service_category_id', $categoryId)->max('sort_order') + 1
-                : 1,
-            'is_published' => true,
-        ]);
-
-        return view('admin.activities.form', [
-            'activity' => $activity,
-            'categories' => ServiceCategory::ordered()->get(['id', 'name']),
+        return view('admin.activities.create', [
+            'activity' => new BusinessActivity([
+                'service_category_id' => $categoryId,
+                'sort_order' => $categoryId ? $this->activityService->nextOrder($categoryId) : 1,
+                'is_published' => true,
+            ]),
+            'categories' => $this->categoryService->options(),
         ]);
     }
 
-    public function store(BusinessActivityRequest $request, ImageUploader $images): RedirectResponse
+    public function store(StoreBusinessActivityRequest $request): RedirectResponse
     {
-        $path = $images->storeFromRequest($request, 'activities');
-
         try {
-            $activity = BusinessActivity::create([
-                ...$request->safe()->except(self::NON_COLUMN_FIELDS),
-                'sort_order' => (int) BusinessActivity::where('service_category_id', $request->integer('service_category_id'))->max('sort_order') + 1,
-                'image_path' => $path,
-            ]);
-        } catch (Throwable $e) {
-            $images->release($path);
-
+            $activity = $this->activityService->store(
+                $request->safe()->except(self::NON_COLUMN_FIELDS),
+                $request->file('image'),
+            );
+        } catch (ValidationException $e) {
             throw $e;
+        } catch (Throwable $e) {
+            report($e);
+
+            return RedirectHelper::failure('Gagal menyimpan aktivitas.', true);
         }
 
-        return SaveRedirect::toIndex('admin.activities.index', $activity->is_published, 'Aktivitas berhasil ditambahkan.', ['category' => $activity->service_category_id]);
+        return RedirectHelper::afterSave('admin.activities.index', $activity->is_published, 'Aktivitas berhasil ditambahkan.', ['category' => $activity->service_category_id]);
     }
 
     public function edit(BusinessActivity $activity): View
     {
-        return view('admin.activities.form', [
+        return view('admin.activities.edit', [
             'activity' => $activity,
-            'categories' => ServiceCategory::ordered()->get(['id', 'name']),
+            'categories' => $this->categoryService->options(),
         ]);
     }
 
-    public function update(BusinessActivityRequest $request, BusinessActivity $activity, ImageUploader $images): RedirectResponse
+    public function update(UpdateBusinessActivityRequest $request, BusinessActivity $activity): RedirectResponse
     {
-        $data = $request->safe()->except(self::NON_COLUMN_FIELDS);
-        $oldPath = $activity->image_path;
-        $newPath = $images->storeFromRequest($request, 'activities');
-
-        if ((int) $data['service_category_id'] !== $activity->service_category_id) {
-            $data['sort_order'] = (int) BusinessActivity::where('service_category_id', $data['service_category_id'])->max('sort_order') + 1;
-        }
-
-        if ($newPath !== null) {
-            $data['image_path'] = $newPath;
-        } elseif ($request->boolean('remove_image')) {
-            $data['image_path'] = null;
-        }
-
         try {
-            $activity->update($data);
-        } catch (Throwable $e) {
-            $images->release($newPath);
-
+            $this->activityService->update(
+                $activity,
+                $request->safe()->except(self::NON_COLUMN_FIELDS),
+                $request->file('image'),
+                $request->boolean('remove_image'),
+            );
+        } catch (ValidationException $e) {
             throw $e;
+        } catch (Throwable $e) {
+            report($e);
+
+            return RedirectHelper::failure('Gagal memperbarui aktivitas.', true);
         }
 
-        if (array_key_exists('image_path', $data)) {
-            $images->release($oldPath);
-        }
-
-        return SaveRedirect::toIndex('admin.activities.index', $activity->is_published, 'Aktivitas berhasil diperbarui.', ['category' => $activity->service_category_id]);
+        return RedirectHelper::afterSave('admin.activities.index', $activity->is_published, 'Aktivitas berhasil diperbarui.', ['category' => $activity->service_category_id]);
     }
 
-    public function destroy(BusinessActivity $activity, ImageUploader $images): RedirectResponse
+    public function destroy(BusinessActivity $activity): RedirectResponse
     {
-        // Baris galeri ikut terhapus oleh database (cascade); file fisiknya dibersihkan di sini.
-        $paths = $activity->images()->pluck('image_path')->push($activity->image_path)->all();
         $categoryId = $activity->service_category_id;
 
-        $activity->delete();
+        try {
+            $this->activityService->delete($activity);
+        } catch (Throwable $e) {
+            report($e);
 
-        foreach ($paths as $path) {
-            $images->release($path);
+            return RedirectHelper::failure('Gagal menghapus aktivitas.');
         }
 
-        return redirect()
-            ->route('admin.activities.index', ['category' => $categoryId])
-            ->with('success', 'Aktivitas berhasil dihapus.');
+        return RedirectHelper::success('admin.activities.index', 'Aktivitas berhasil dihapus.', ['category' => $categoryId]);
     }
 
-    /**
-     * Simpan urutan baru dari drag-and-drop untuk satu kategori.
-     */
-    public function reorder(ReorderItemsRequest $request): JsonResponse
+    public function reorder(ReorderActivitiesRequest $request): RedirectResponse
     {
-        $categoryId = $request->integer('category');
-        $order = array_map('intval', $request->validated('order'));
+        $params = array_filter(['category' => $request->validated('category')]);
 
-        if (! ServiceCategory::whereKey($categoryId)->exists()) {
-            throw ValidationException::withMessages(['category' => 'Kategori tidak ditemukan.']);
+        try {
+            $this->activityService->reorder($request->validated('orders'));
+        } catch (ValidationException $e) {
+            return RedirectHelper::failureTo('admin.activities.index', $e->validator->errors()->first(), $params);
+        } catch (Throwable $e) {
+            report($e);
+
+            return RedirectHelper::failure('Gagal menyimpan urutan aktivitas.');
         }
 
-        Reorder::apply(BusinessActivity::where('service_category_id', $categoryId), $order, 'aktivitas');
-
-        ActivityLogger::record(ActivityLog::ACTION_REORDERED, 'Aktivitas Usaha', 'Mengubah urutan aktivitas pada kategori "'.ServiceCategory::whereKey($categoryId)->value('name').'"');
-
-        return response()->json(['message' => 'Urutan aktivitas disimpan.']);
+        return RedirectHelper::success('admin.activities.index', 'Urutan aktivitas disimpan.', $params);
     }
 }

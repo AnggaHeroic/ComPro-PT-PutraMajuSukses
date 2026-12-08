@@ -3,22 +3,23 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Support\IdleSession;
+use App\Http\Requests\Admin\IdleWarningRequest;
+use App\Services\IdleSessionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 class SessionActivityController extends Controller
 {
+    public function __construct(private IdleSessionService $idleSession) {}
+
     /**
      * Dipanggil berkala oleh dashboard selama admin masih aktif di layar (mengetik, menggulir, dst.)
      * agar sesi tidak dianggap diam walau tidak ada halaman yang dibuka.
      */
     public function keepAlive(Request $request): Response
     {
-        // Tombol "Tetap masuk" atau aktivitas di tab lain: sesi dilanjutkan dari sekarang.
-        $request->session()->forget(IdleSession::WARNING_KEY);
-        $request->session()->put(IdleSession::KEY, now()->timestamp);
+        $this->idleSession->keepAlive($request);
 
         return response()->noContent();
     }
@@ -28,13 +29,9 @@ class SessionActivityController extends Controller
      * diselaraskan dengan jam browser, lalu tidak disegarkan lagi oleh permintaan biasa, sehingga
      * pindah halaman atau memuat ulang tidak mengulang hitungan mundur.
      */
-    public function idleWarning(Request $request): Response
+    public function idleWarning(IdleWarningRequest $request): Response
     {
-        $limit = IdleSession::timeoutMinutes() * 60;
-        $idle = max(0, min($limit, (int) $request->input('idle', 0)));
-
-        $request->session()->put(IdleSession::KEY, now()->timestamp - $idle);
-        $request->session()->put(IdleSession::WARNING_KEY, true);
+        $this->idleSession->markWarning($request, (int) $request->validated('idle'));
 
         return response()->noContent();
     }
@@ -45,15 +42,11 @@ class SessionActivityController extends Controller
      */
     public function idleLogout(Request $request): JsonResponse
     {
-        $idle = IdleSession::idleSeconds($request);
-        $limit = IdleSession::timeoutMinutes() * 60;
-
-        // Toleransi satu menit untuk selisih jam antara browser dan server.
-        if ($idle !== null && $idle < $limit - 60) {
+        if (! $this->idleSession->reallyIdle($request)) {
             return response()->json(['active' => true]);
         }
 
-        IdleSession::expire($request, $request->user());
+        $this->idleSession->expire($request, $request->user());
 
         return response()->json(['redirect' => route('login')]);
     }

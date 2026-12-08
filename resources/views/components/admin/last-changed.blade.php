@@ -1,3 +1,4 @@
+{{-- Props: subject (model atau "page:slug"), since, created. --}}
 @props(['subject', 'since' => null, 'created' => null])
 
 {{--
@@ -7,7 +8,6 @@
     $created: waktu dibuat; bila $since sama dengan itu, kata yang dipakai "Dibuat" bukan "Diubah".
 --}}
 @php
-    $log = \App\Models\ActivityLog::lastChangeFor($subject);
     $tz = config('app.timezone');
 
     if ($log) {
@@ -25,7 +25,7 @@
 
 @if ($time)
     <p {{ $attributes->merge(['class' => 'mt-0! flex items-center gap-1.5 text-xs text-gray-500 max-lg:whitespace-normal!']) }} data-last-changed>
-        <x-icon name="clock" class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+        <x-ui.icon name="clock" class="h-3.5 w-3.5 shrink-0 text-gray-400" />
         <span>
             {{ $verb }}
             @if ($who)
@@ -37,7 +37,7 @@
     </p>
 @else
     <p {{ $attributes->merge(['class' => 'mt-0! flex items-center gap-1.5 text-xs text-gray-500 max-lg:whitespace-normal!']) }} data-last-changed>
-        <x-icon name="clock" class="h-3.5 w-3.5 shrink-0 text-gray-400" />
+        <x-ui.icon name="clock" class="h-3.5 w-3.5 shrink-0 text-gray-400" />
         Belum pernah diubah (memakai teks bawaan)
     </p>
 @endif

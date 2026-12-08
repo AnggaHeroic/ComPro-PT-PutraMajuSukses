@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\BusinessActivity;
+use App\Models\ServiceCategory;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -13,7 +15,7 @@ class AdminAccessTest extends TestCase
     public function test_guest_is_redirected_to_login_from_admin_routes(): void
     {
         $this->get('/admin')->assertRedirect('/login');
-        $this->get('/admin/profil')->assertRedirect('/login');
+        $this->get('/admin/categories')->assertRedirect('/login');
     }
 
     public function test_authenticated_admin_can_open_dashboard(): void
@@ -93,8 +95,8 @@ class AdminAccessTest extends TestCase
 
     public function test_admin_shortcut_is_present_on_every_public_page_including_404s_for_a_logged_in_admin(): void
     {
-        \App\Models\ServiceCategory::factory()->create(['slug' => 'kat', 'is_published' => true]);
-        \App\Models\BusinessActivity::factory()->for(\App\Models\ServiceCategory::first(), 'category')->create(['slug' => 'akt']);
+        ServiceCategory::factory()->create(['slug' => 'kat', 'is_published' => true]);
+        BusinessActivity::factory()->for(ServiceCategory::first(), 'category')->create(['slug' => 'akt']);
 
         $pages = [
             200 => ['/', '/tentang-kami', '/layanan-jasa', '/layanan-jasa/kat', '/layanan-jasa/kat/akt', '/kontak-kami'],

@@ -6,17 +6,18 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('service_categories', function (Blueprint $table) {
             $table->id();
             $table->string('name', 120);
-            $table->string('slug', 120)->unique();
+            // Kosong untuk draft: alamat URL baru dibuat saat diterbitkan.
+            $table->string('slug', 120)->nullable()->unique();
             $table->text('description')->nullable();
             $table->string('image_path')->nullable();
+            // Kunci ikon dari whitelist; ikon unggahan (icon_image_path) lebih diutamakan.
+            $table->string('icon', 40)->nullable();
+            $table->string('icon_image_path')->nullable();
             $table->unsignedInteger('sort_order')->default(0);
             $table->boolean('is_published')->default(true);
             $table->timestamps();
@@ -25,9 +26,6 @@ return new class extends Migration
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('service_categories');

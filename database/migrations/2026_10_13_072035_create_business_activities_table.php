@@ -6,19 +6,14 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('business_activities', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('service_category_id')
-                ->constrained('service_categories')
-                ->restrictOnDelete();
-            $table->string('kbli_code', 10)->nullable();
+            $table->foreignId('service_category_id')->constrained()->restrictOnDelete();
             $table->string('name');
-            $table->string('slug', 150);
+            // Kosong untuk draft; unik di dalam satu kategori.
+            $table->string('slug', 150)->nullable();
             $table->text('short_description')->nullable();
             $table->text('description')->nullable();
             $table->string('image_path')->nullable();
@@ -27,16 +22,11 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['service_category_id', 'slug']);
-            $table->index(
-                ['service_category_id', 'is_published', 'sort_order'],
-                'activities_category_published_order_index'
-            );
+            // Nama indeks dipendekkan karena batas panjang di MySQL.
+            $table->index(['service_category_id', 'is_published', 'sort_order'], 'activities_category_published_order_index');
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('business_activities');

@@ -2,10 +2,10 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Helpers\CategoryIconHelper;
+use App\Helpers\IconHelper;
 use App\Models\ServiceCategory;
 use App\Models\User;
-use App\Support\CategoryIcons;
-use App\Support\Icons;
 use Database\Seeders\ServiceCatalogSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -40,12 +40,12 @@ class CategoryIconTest extends TestCase
 
     public function test_every_whitelisted_icon_is_registered_and_renders(): void
     {
-        $this->assertGreaterThanOrEqual(20, count(CategoryIcons::keys()));
+        $this->assertGreaterThanOrEqual(20, count(CategoryIconHelper::keys()));
 
-        foreach (CategoryIcons::keys() as $key) {
-            $this->assertTrue(Icons::has($key), "Ikon '{$key}' belum didaftarkan di App\\Support\\Icons.");
+        foreach (CategoryIconHelper::keys() as $key) {
+            $this->assertTrue(IconHelper::has($key), "Ikon '{$key}' belum didaftarkan di App\\Support\\Icons.");
 
-            $html = (string) $this->blade('<x-icon :name="$name" />', ['name' => $key]);
+            $html = (string) $this->blade('<x-ui.icon :name="$name" />', ['name' => $key]);
             $this->assertStringContainsString('<svg', $html, $key);
             $this->assertStringContainsString('currentColor', $html, $key);
         }
@@ -53,11 +53,11 @@ class CategoryIconTest extends TestCase
 
     public function test_new_custom_icons_honor_size_classes_without_default_conflict(): void
     {
-        $html = (string) $this->blade('<x-icon name="truck" class="h-5 w-5" />');
+        $html = (string) $this->blade('<x-ui.icon name="truck" class="h-5 w-5" />');
 
         $this->assertStringContainsString('h-5 w-5', $html);
         $this->assertStringNotContainsString('h-11', $html);
-        $this->assertStringContainsString('h-11 w-11', (string) $this->blade('<x-icon name="truck" />'));
+        $this->assertStringContainsString('h-11 w-11', (string) $this->blade('<x-ui.icon name="truck" />'));
     }
 
     public function test_an_unregistered_icon_name_fails_with_a_clear_message(): void
@@ -65,7 +65,7 @@ class CategoryIconTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('belum didaftarkan');
 
-        Icons::get('tidak-ada');
+        IconHelper::get('tidak-ada');
     }
 
     public function test_seeded_categories_keep_their_original_icons(): void
@@ -116,7 +116,7 @@ class CategoryIconTest extends TestCase
         $edit = $this->admin()->get("/admin/categories/{$category->id}/edit")->assertOk();
         $this->admin()->get('/admin/categories/create')->assertOk();
 
-        foreach (CategoryIcons::options() as $key => $label) {
+        foreach (CategoryIconHelper::options() as $key => $label) {
             $edit->assertSee('aria-label="'.$label.'"', false)->assertSee("choose('{$key}')", false);
         }
     }

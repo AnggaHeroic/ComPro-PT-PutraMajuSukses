@@ -30,7 +30,6 @@ class ActivityCrudTest extends TestCase
     {
         return array_merge([
             'service_category_id' => $this->category->id,
-            'kbli_code' => '',
             'name' => 'Aktivitas Uji',
             'short_description' => 'Singkat.',
             'description' => 'Detail.',
@@ -54,12 +53,12 @@ class ActivityCrudTest extends TestCase
     public function test_index_lists_filters_and_searches(): void
     {
         $other = ServiceCategory::factory()->create(['name' => 'Kategori Lain']);
-        BusinessActivity::factory()->for($this->category, 'category')->create(['name' => 'Alfa Satu', 'kbli_code' => '46510']);
+        BusinessActivity::factory()->for($this->category, 'category')->create(['name' => 'Alfa Satu']);
         BusinessActivity::factory()->for($other, 'category')->create(['name' => 'Beta Dua']);
 
         $this->get('/admin/activities')->assertOk()->assertSee('Alfa Satu')->assertSee('Beta Dua');
         $this->get("/admin/activities?category={$this->category->id}")->assertSee('Alfa Satu')->assertDontSee('Beta Dua');
-        $this->get('/admin/activities?q=46510')->assertSee('Alfa Satu')->assertDontSee('Beta Dua');
+        $this->get('/admin/activities?q=Alfa')->assertSee('Alfa Satu')->assertDontSee('Beta Dua');
         $this->get('/admin/activities?q=zzz')->assertSee('Tidak ada aktivitas yang cocok');
     }
 
@@ -69,7 +68,7 @@ class ActivityCrudTest extends TestCase
 
         $this->get('/admin/activities')
             ->assertOk()
-            ->assertSeeInOrder(['Cari nama, alamat URL, atau KBLI', 'Cari', '1 aktivitas', '+ Tambah Aktivitas'], false);
+            ->assertSeeInOrder(['Cari nama atau alamat URL', 'Cari', '1 aktivitas', '+ Tambah Aktivitas'], false);
     }
 
     public function test_empty_state_is_shown_without_activities(): void
@@ -95,24 +94,8 @@ class ActivityCrudTest extends TestCase
 
         $this->assertSame('perdagangan-besar-baru', $activity->slug);
         $this->assertSame($this->category->id, $activity->service_category_id);
-        $this->assertNull($activity->kbli_code);
         $this->assertMatchesRegularExpression('#^activities/[0-9a-f-]{36}\.webp$#', $activity->image_path);
         Storage::disk('public')->assertExists($activity->image_path);
-    }
-
-    public function test_kbli_code_is_kept_as_string_with_leading_zeros(): void
-    {
-        $this->post('/admin/activities', $this->payload(['kbli_code' => '01110']))->assertSessionHasNoErrors();
-
-        $this->assertSame('01110', BusinessActivity::firstOrFail()->kbli_code);
-    }
-
-    public function test_invalid_kbli_code_is_rejected(): void
-    {
-        $this->post('/admin/activities', $this->payload(['kbli_code' => 'bukan kode!']))->assertSessionHasErrors('kbli_code');
-        $this->post('/admin/activities', $this->payload(['kbli_code' => '12345678901']))->assertSessionHasErrors('kbli_code');
-
-        $this->assertSame(0, BusinessActivity::count());
     }
 
     public function test_category_is_required_and_must_exist(): void
@@ -414,7 +397,7 @@ class ActivityCrudTest extends TestCase
         BusinessActivity::factory()->for($other, 'category')->create(['name' => 'B Satu', 'sort_order' => 1]);
 
         $all = $this->get('/admin/activities?reorder=1')->assertOk();
-        $all->assertSee('x-data="reorderList(', false)
+        $all->assertSee('x-data="reorderList"', false)
             ->assertSee('data-group="'.$this->category->id.'"', false)
             ->assertSee('data-group="'.$other->id.'"', false)
             ->assertSee('Naikkan A Dua', false)
@@ -431,9 +414,9 @@ class ActivityCrudTest extends TestCase
         [$a, $b, $c] = BusinessActivity::factory()->count(3)->for($this->category, 'category')->sequence(['sort_order' => 1], ['sort_order' => 2], ['sort_order' => 3])->create()->all();
         $foreign = BusinessActivity::factory()->for($other, 'category')->create(['sort_order' => 8]);
 
-        $this->putJson('/admin/activities/reorder', ['category' => $this->category->id, 'order' => [$b->id, $c->id, $a->id]])
-            ->assertOk()
-            ->assertJson(['message' => 'Urutan aktivitas disimpan.']);
+        $this->putJson('/admin/activities/reorder', ['orders' => [$this->category->id => [$b->id, $c->id, $a->id]]])
+            ->assertRedirect(route('admin.activities.index'))
+            ->assertSessionHas('success', 'Urutan aktivitas disimpan.');
 
         $this->assertSame([1, 2, 3], [$b->refresh()->sort_order, $c->refresh()->sort_order, $a->refresh()->sort_order]);
         $this->assertSame(8, $foreign->refresh()->sort_order);
@@ -445,9 +428,9 @@ class ActivityCrudTest extends TestCase
         [$a, $b] = BusinessActivity::factory()->count(2)->for($this->category, 'category')->sequence(['sort_order' => 1], ['sort_order' => 2])->create()->all();
         $foreign = BusinessActivity::factory()->for($other, 'category')->create(['sort_order' => 4]);
 
-        $this->putJson('/admin/activities/reorder', ['category' => $this->category->id, 'order' => [$a->id]])->assertStatus(422);
-        $this->putJson('/admin/activities/reorder', ['category' => $this->category->id, 'order' => [$a->id, $foreign->id]])->assertStatus(422);
-        $this->putJson('/admin/activities/reorder', ['category' => 99999, 'order' => [$a->id, $b->id]])->assertStatus(422);
+        $this->put('/admin/activities/reorder', ['orders' => [$this->category->id => [$a->id]]])->assertSessionHas('error');
+        $this->put('/admin/activities/reorder', ['orders' => [$this->category->id => [$a->id, $foreign->id]]])->assertSessionHas('error');
+        $this->put('/admin/activities/reorder', ['orders' => [99999 => [$a->id, $b->id]]])->assertSessionHas('error');
         $this->putJson('/admin/activities/reorder', ['order' => [$a->id, $b->id]])->assertStatus(422);
 
         $this->assertSame([1, 2, 4], [$a->refresh()->sort_order, $b->refresh()->sort_order, $foreign->refresh()->sort_order]);
@@ -457,7 +440,7 @@ class ActivityCrudTest extends TestCase
     {
         auth()->logout();
 
-        $this->putJson('/admin/activities/reorder', ['category' => $this->category->id, 'order' => [1]])->assertUnauthorized();
+        $this->putJson('/admin/activities/reorder', ['orders' => [$this->category->id => [1]]])->assertUnauthorized();
     }
 
     public function test_reordered_activities_appear_in_the_new_order_on_the_public_category_page(): void
@@ -467,7 +450,7 @@ class ActivityCrudTest extends TestCase
             ['name' => 'Aktivitas Beta', 'slug' => 'beta', 'sort_order' => 2],
         )->create()->all();
 
-        $this->putJson('/admin/activities/reorder', ['category' => $this->category->id, 'order' => [$b->id, $a->id]])->assertOk();
+        $this->putJson('/admin/activities/reorder', ['orders' => [$this->category->id => [$b->id, $a->id]]])->assertRedirect();
 
         auth()->logout();
         $this->get('/layanan-jasa/induk')->assertSeeInOrder(['Aktivitas Beta', 'Aktivitas Alfa']);
@@ -495,15 +478,14 @@ class ActivityCrudTest extends TestCase
             ->assertSee('2 terbit, 1 draft')
             ->assertSee('Kelola konten website dengan mudah.')
             ->assertSee(route('admin.categories.create'), false)
-            ->assertSee(route('admin.activities.create'), false)
-            ;
+            ->assertSee(route('admin.activities.create'), false);
 
-        // Tombol hero: grid dua kolom di mobile (dua tombol putih selebar penuh + dua tombol kaca berdampingan),
+        // Tombol hero: grid dua kolom di mobile (dua tombol putih selebar penuh + satu tombol kaca),
         // kembali berupa baris yang membungkus mulai lebar sm.
         $html = $this->get('/admin')->getContent();
         $this->assertStringContainsString('mt-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap', $html);
         $this->assertSame(2, substr_count($html, 'col-span-2 inline-flex items-center justify-center rounded bg-white'));
         $this->assertSame(2, substr_count($html, 'sm:col-auto'));
-        $this->assertSame(2, substr_count($html, 'inline-flex items-center justify-center rounded border border-white/30 bg-white/10'));
+        $this->assertSame(1, substr_count($html, 'inline-flex items-center justify-center rounded border border-white/30 bg-white/10'));
     }
 }

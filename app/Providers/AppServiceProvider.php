@@ -2,11 +2,11 @@
 
 namespace App\Providers;
 
-use App\Models\BusinessActivity;
-use App\Models\ServiceCategory;
-use App\Support\PageContents;
-use App\Models\ActivityLog;
-use App\Support\ActivityLogger;
+use App\Listeners\RecordAdminAccess;
+use App\Services\ActivityLogService;
+use App\Services\BusinessActivityService;
+use App\Services\PageContentService;
+use App\Services\ServiceCategoryService;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Support\Facades\Event;
@@ -20,7 +20,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Satu instance per permintaan agar isian pratinjau terbaca oleh navbar, footer, dan halaman.
+        $this->app->scoped(PageContentService::class);
     }
 
     /**
@@ -32,30 +33,45 @@ class AppServiceProvider extends ServiceProvider
         // query hanya sekali per request.
         $this->app->scoped(
             'nav.categories',
-            fn () => ServiceCategory::published()->ordered()->get(['id', 'name', 'slug', 'description', 'icon', 'icon_image_path'])
+            fn () => app(ServiceCategoryService::class)->navigation()
         );
 
-        // Riwayat aktivitas: masuk dan keluar dari dashboard.
-        Event::listen(Login::class, fn (Login $event) => ActivityLogger::record(ActivityLog::ACTION_LOGIN, 'Akun', 'Masuk ke dashboard', $event->user));
-        Event::listen(Logout::class, fn (Logout $event) => $event->user && ! request()->attributes->get('idle_logout') ? ActivityLogger::record(ActivityLog::ACTION_LOGOUT, 'Akun', 'Keluar dari dashboard', $event->user) : null);
+        // Masuk dan keluar admin dicatat di riwayat aktivitas.
+        Event::listen(Login::class, [RecordAdminAccess::class, 'login']);
+        Event::listen(Logout::class, [RecordAdminAccess::class, 'logout']);
 
         // Sidebar admin: jumlah draft sebagai penanda.
-        View::composer('layouts.navigation', function ($view) {
+        View::composer('components.admin.sidebar', function ($view) {
             $view->with('draftCounts', [
-                'categories' => ServiceCategory::where('is_published', false)->count(),
-                'activities' => BusinessActivity::where('is_published', false)->count(),
+                'categories' => app(ServiceCategoryService::class)->draftCount(),
+                'activities' => app(BusinessActivityService::class)->draftCount(),
             ]);
         });
 
-        View::composer('pages.home', fn ($view) => $view->with(['content' => PageContents::for('home'), 'contact' => PageContents::for('contact')]));
-        View::composer('services.index', fn ($view) => $view->with('content', PageContents::for('services')));
-        View::composer('pages.contact', fn ($view) => $view->with('content', PageContents::for('contact')));
-        View::composer('pages.about', fn ($view) => $view->with('content', PageContents::for('about')));
+        View::composer(['components.ui.application-logo', 'components.ui.favicon'], fn ($view) => $view->with('info', app(PageContentService::class)->resolve('contact')));
+        View::composer('components.admin.last-changed', fn ($view) => $view->with('log', app(ActivityLogService::class)->lastChange($view->getData()['subject'])));
+
+        View::composer('web.home', fn ($view) => $view->with(['content' => app(PageContentService::class)->resolve('home'), 'contact' => app(PageContentService::class)->resolve('contact')]));
+        View::composer('web.services', fn ($view) => $view->with('content', app(PageContentService::class)->resolve('services')));
+        View::composer('web.contact', fn ($view) => $view->with('content', app(PageContentService::class)->resolve('contact')));
+        View::composer('web.about', fn ($view) => $view->with('content', app(PageContentService::class)->resolve('about')));
 
         // Logo, deskripsi footer, dan data kontak dikelola dari menu Kontak Kami.
-        View::composer(['components.site.navbar', 'components.site.footer'], fn ($view) => $view->with('siteInfo', PageContents::for('contact')));
+        View::composer(['components.web.navbar', 'components.web.footer', 'components.web.seo-meta', 'components.web.organization-schema'], function ($view) {
+            // Disimpan di request agar ketiganya berbagi satu query.
+            if (! request()->attributes->has('siteInfo')) {
+                request()->attributes->set('siteInfo', app(PageContentService::class)->resolve('contact'));
+            }
 
-        View::composer(['components.site.navbar', 'components.site.footer', 'pages.home'], function ($view) {
+            $view->with('siteInfo', request()->attributes->get('siteInfo'));
+        });
+
+        // Didaftarkan setelah composer di atas karena memakai $siteInfo yang disiapkannya.
+        View::composer('components.web.organization-schema', function ($view) {
+            $view->with('schema', app(PageContentService::class)->organizationSchema($view->getData()['siteInfo']));
+        });
+
+        View::composer(['components.web.navbar', 'components.web.footer', 'web.home'], function ($view) {
             $view->with('navCategories', app('nav.categories'));
         });
     }

@@ -13,6 +13,7 @@
  *   data-unsaved-dirty    form dianggap sudah berubah sejak awal (mis. dimuat ulang setelah galat validasi,
  *                         isiannya belum tersimpan)
  *   data-unsaved-ignore   pada elemen/pembungkus: isiannya tidak dihitung (mis. penanda bagian aktif)
+ *   data-unsaved-scope    pada komponen Alpine yang punya dirty/saving sendiri (mode atur urutan)
  *   data-unsaved-skip     pada tautan: tidak diperingatkan (mis. tombol yang memang membuang perubahan)
  */
 const IGNORED_NAMES = ['_token', '_method'];
@@ -53,12 +54,16 @@ export function setupUnsavedGuard(Alpine) {
         return parts.join('\u0001');
     };
 
-    const isDirty = () =>
-        forms().some((form) => {
-            if (!baselines.has(form)) return false;
+    // Mode atur urutan menyimpan perubahannya di komponen Alpine, bukan di isian form.
+    const hasUnsavedOrder = () =>
+        [...document.querySelectorAll('[data-unsaved-scope]')].some((el) => {
+            const state = Alpine.$data(el);
 
-            return signature(form) !== baselines.get(form);
+            return state.dirty && !state.saving;
         });
+
+    const isDirty = () =>
+        hasUnsavedOrder() || forms().some((form) => baselines.has(form) && signature(form) !== baselines.get(form));
 
     const takeBaselines = () => {
         forms().forEach((form) => {
