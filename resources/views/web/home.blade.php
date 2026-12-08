@@ -4,6 +4,10 @@
 
 @section('description', $content('seo_description'))
 
+@section('schema')
+    <x-web.organization-schema />
+@endsection
+
 @section('content')
 
     {{-- HERO --}}

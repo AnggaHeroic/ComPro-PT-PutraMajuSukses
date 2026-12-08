@@ -62,6 +62,30 @@ class PageContentService
         );
     }
 
+    /**
+     * Data terstruktur perusahaan untuk mesin pencari, diambil dari isi halaman Kontak Kami.
+     *
+     * @return array<string, mixed>
+     */
+    public function organizationSchema(PageContentSet $contact): array
+    {
+        return [
+            '@context' => 'https://schema.org',
+            '@type' => 'Organization',
+            'name' => $contact('company_logo_alt'),
+            'url' => url('/'),
+            'logo' => url($contact->image('company_logo')),
+            'description' => $contact('footer_description'),
+            'email' => $contact('contact_email'),
+            'telephone' => $contact('contact_phone'),
+            'address' => [
+                '@type' => 'PostalAddress',
+                'streetAddress' => $contact('contact_address'),
+                'addressCountry' => 'ID',
+            ],
+        ];
+    }
+
     /** Jalankan $render dengan isian yang belum disimpan. Tidak ada yang ditulis ke database. */
     public function previewing(string $page, array $submitted, callable $render): string
     {

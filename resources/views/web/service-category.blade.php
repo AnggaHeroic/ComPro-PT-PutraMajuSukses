@@ -2,6 +2,9 @@
 
 @section('title', $category->name)
 @section('description', Str::limit((string) $category->description, 200))
+@if ($category->image_url)
+    @section('share_image', $category->image_url)
+@endif
 
 @section('content')
 

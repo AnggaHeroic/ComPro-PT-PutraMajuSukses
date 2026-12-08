@@ -57,13 +57,18 @@ class AppServiceProvider extends ServiceProvider
         View::composer('web.about', fn ($view) => $view->with('content', app(PageContentService::class)->resolve('about')));
 
         // Logo, deskripsi footer, dan data kontak dikelola dari menu Kontak Kami.
-        View::composer(['components.web.navbar', 'components.web.footer', 'components.web.seo-meta'], function ($view) {
+        View::composer(['components.web.navbar', 'components.web.footer', 'components.web.seo-meta', 'components.web.organization-schema'], function ($view) {
             // Disimpan di request agar ketiganya berbagi satu query.
             if (! request()->attributes->has('siteInfo')) {
                 request()->attributes->set('siteInfo', app(PageContentService::class)->resolve('contact'));
             }
 
             $view->with('siteInfo', request()->attributes->get('siteInfo'));
+        });
+
+        // Didaftarkan setelah composer di atas karena memakai $siteInfo yang disiapkannya.
+        View::composer('components.web.organization-schema', function ($view) {
+            $view->with('schema', app(PageContentService::class)->organizationSchema($view->getData()['siteInfo']));
         });
 
         View::composer(['components.web.navbar', 'components.web.footer', 'web.home'], function ($view) {

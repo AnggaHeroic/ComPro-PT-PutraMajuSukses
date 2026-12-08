@@ -3,6 +3,7 @@
 @section('title', 'Tentang Kami')
 
 @section('description', $content('seo_description'))
+@section('share_image', $content->image('hero_image'))
 
 @section('content')
     {{-- Hero Section --}}

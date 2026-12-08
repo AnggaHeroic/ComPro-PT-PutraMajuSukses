@@ -35,27 +35,33 @@ class SeoTest extends TestCase
             ->assertSee('Sitemap: '.route('sitemap'));
     }
 
-    public function test_public_pages_carry_canonical_open_graph_and_company_data(): void
+    public function test_public_pages_carry_canonical_open_graph_and_home_has_company_data(): void
     {
         $this->get('/tentang-kami')
             ->assertOk()
             ->assertSee('<link rel="canonical" href="'.route('about').'">', false)
-            ->assertSee('<meta property="og:title" content="Tentang Kami">', false)
-            ->assertSee('"@type":"Organization"', false);
+            ->assertSee('<meta property="og:title" content="Tentang Kami — PT. Putra Maju Sukses">', false)
+            ->assertSee('<title>Tentang Kami — PT. Putra Maju Sukses</title>', false)
+            ->assertDontSee('"@type":"Organization"', false);
+
+        $this->get('/')
+            ->assertSee('"@type":"Organization"', false)
+            ->assertSee('"@type":"PostalAddress"', false);
     }
 
     public function test_catalog_pages_have_their_own_escaped_title_and_description(): void
     {
         $category = ServiceCategory::factory()->create(['slug' => 'kat', 'name' => 'Kategori "Uji"', 'description' => 'Uraian kategori']);
-        BusinessActivity::factory()->for($category, 'category')->create(['slug' => 'akt', 'name' => 'Aktivitas Uji', 'short_description' => 'Ringkasan aktivitas']);
+        BusinessActivity::factory()->for($category, 'category')->create(['slug' => 'akt', 'name' => 'Aktivitas Uji', 'short_description' => 'Ringkasan aktivitas', 'image_path' => 'https://example.test/foto.jpg?w=1&q=2']);
 
         $this->get('/layanan-jasa/kat')
-            ->assertSee('<title>Kategori &quot;Uji&quot;</title>', false)
+            ->assertSee('<title>Kategori &quot;Uji&quot; — PT. Putra Maju Sukses</title>', false)
             ->assertSee('<meta property="og:description" content="Uraian kategori">', false);
 
         $this->get('/layanan-jasa/kat/akt')
-            ->assertSee('<title>Aktivitas Uji</title>', false)
-            ->assertSee('<meta property="og:description" content="Ringkasan aktivitas">', false);
+            ->assertSee('<title>Aktivitas Uji — PT. Putra Maju Sukses</title>', false)
+            ->assertSee('<meta property="og:description" content="Ringkasan aktivitas">', false)
+            ->assertSee('<meta property="og:image" content="https://example.test/foto.jpg?w=1&amp;q=2">', false);
     }
 
     public function test_error_pages_have_no_canonical(): void

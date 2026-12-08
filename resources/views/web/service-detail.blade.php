@@ -2,6 +2,9 @@
 
 @section('title', $activity->name)
 @section('description', Str::limit((string) ($activity->short_description ?: $activity->description), 200))
+@if ($activity->image_url)
+    @section('share_image', $activity->image_url)
+@endif
 
 @section('content')
 
