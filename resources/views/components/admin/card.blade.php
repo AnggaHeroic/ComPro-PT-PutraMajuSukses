@@ -1,3 +1,4 @@
+{{-- Props: title, description (opsional). Slot = isi kartu. --}}
 @props(['title' => null, 'description' => null])
 
 <section {{ $attributes->merge(['class' => 'rounded border border-gray-200 bg-white shadow-sm']) }}>

@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.public')
 
 @section('title', 'Halaman Tidak Ditemukan')
 
@@ -53,18 +53,18 @@
                         <div class="mt-8 flex flex-wrap gap-3">
 
                             {{-- Back to Home --}}
-                            <x-button href="{{ route('home') }}">
+                            <x-web.button href="{{ route('home') }}">
                                 Kembali ke Beranda
-                                <x-icon name="arrow-right" class="h-4 w-4" />
-                            </x-button>
+                                <x-ui.icon name="arrow-right" class="h-4 w-4" />
+                            </x-web.button>
 
                             {{-- Contact --}}
-                            <x-button
+                            <x-web.button
                                 href="{{ route('contact') }}"
                                 variant="secondary"
                             >
                                 Hubungi Kami
-                            </x-button>
+                            </x-web.button>
                         </div>
                     </div>
 
@@ -80,7 +80,7 @@
                             <div
                                 class="w-full max-w-[620px] text-primary"
                             >
-                                <x-icon name="error-404"
+                                <x-ui.icon name="error-404"
                                     class="h-auto w-full"
                                 />
                             </div>

@@ -1,3 +1,4 @@
+{{-- Props: url, section. --}}
 @props(['url', 'section'])
 
 {{-- Pratinjau satu bagian halaman publik (bukan seluruh halaman), memakai isian form yang belum disimpan. --}}
@@ -20,7 +21,7 @@
 
         <div class="flex shrink-0 items-center gap-2">
             <button type="button" @click="schedule(0)" class="inline-flex items-center gap-1.5 rounded border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-100">
-                <x-icon name="refresh" class="h-3.5 w-3.5" ::class="loading && 'animate-spin'" />
+                <x-ui.icon name="refresh" class="h-3.5 w-3.5" ::class="loading && 'animate-spin'" />
                 Muat ulang
             </button>
             <button type="button" @click="open = ! open" :aria-expanded="open" class="rounded border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 transition hover:bg-gray-100" x-text="open ? 'Sembunyikan' : 'Tampilkan'"></button>

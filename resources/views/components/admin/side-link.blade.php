@@ -1,3 +1,4 @@
+{{-- Props: active. --}}
 @props(['active' => false])
 
 @php

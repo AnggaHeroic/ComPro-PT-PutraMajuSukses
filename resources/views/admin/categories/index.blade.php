@@ -1,9 +1,10 @@
-<x-app-layout>
-    <x-slot name="header">
-        <h1 class="font-display text-2xl font-bold text-gray-900">Kategori</h1>
-        <p class="mt-1 text-sm text-gray-500">Kelola kategori layanan yang tampil di website.</p>
-    </x-slot>
+@extends('layouts.app')
 
+@section('header')
+        <x-admin.page-header title="Kategori">Kelola kategori layanan yang tampil di website.</x-admin.page-header>
+@endsection
+
+@section('content')
     @php
         $filtered = $search !== '' || $status;
         $total = $reorder ? $categories->count() : $categories->total();
@@ -11,20 +12,26 @@
 
     <div
         class="overflow-hidden rounded border border-gray-200 bg-white shadow-sm"
-        @if ($reorder) x-data="reorderList({ url: '{{ route('admin.categories.reorder') }}' })" @endif
+        @if ($reorder) x-data="reorderList" @endif
     >
         @if ($reorder)
             {{-- Mode atur urutan --}}
+            <form x-ref="form" method="POST" action="{{ route('admin.categories.reorder') }}" class="hidden">
+                @csrf
+                @method('PUT')
+                <div x-ref="fields"></div>
+            </form>
+
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-200 bg-primary-light/60 px-4 py-3">
-                <x-admin.reorder.toggle :active="true" :href="route('admin.categories.index')" @click.prevent="cancel($el.href)" />
+                <x-admin.reorder-toggle :active="true" :href="route('admin.categories.index')" @click.prevent="cancel($el.href)" />
 
                 <p class="text-sm text-gray-600">Seret baris atau pakai tombol panah untuk mengubah urutan. Perubahan baru disimpan saat Anda menekan Selesai.</p>
 
-                <x-admin.reorder.status />
+                <x-admin.reorder-status />
 
                 <div class="ml-auto flex items-center gap-2">
-                    <x-admin.button variant="secondary" :href="route('admin.categories.index')" @click.prevent="cancel($el.href)">Batal</x-admin.button>
-                    <x-admin.button variant="secondary" :href="route('admin.categories.index')" @click.prevent="finish($el.href)">Selesai</x-admin.button>
+                    <x-ui.button variant="secondary" :href="route('admin.categories.index')" @click.prevent="cancel($el.href)">Batal</x-ui.button>
+                    <x-ui.button variant="secondary" :href="route('admin.categories.index')" @click.prevent="finish($el.href)">Selesai</x-ui.button>
                 </div>
             </div>
         @else
@@ -37,7 +44,7 @@
 
                 <x-admin.search :value="$search" placeholder="Cari nama atau alamat URL..." />
 
-                <x-admin.button variant="secondary" type="submit">Cari</x-admin.button>
+                <x-ui.button variant="secondary" type="submit">Cari</x-ui.button>
 
                 {{-- Jumlah data: baris sendiri di bawah pencarian pada mobile --}}
                 <div class="flex w-full items-center gap-2 sm:w-auto">
@@ -48,19 +55,19 @@
                 </div>
 
                 <div class="flex w-full items-center justify-between gap-4 sm:ml-auto sm:w-auto sm:justify-start">
-                    <x-admin.reorder.toggle
+                    <x-admin.reorder-toggle
                         :href="route('admin.categories.index', ['reorder' => 1])"
                         :disabled="$filtered || $total < 2"
                         :reason="$filtered ? 'Hapus pencarian atau filter untuk mengatur urutan.' : 'Perlu minimal dua kategori.'"
                     />
 
-                    <x-admin.button :href="route('admin.categories.create')">+ Tambah Kategori</x-admin.button>
+                    <x-ui.button :href="route('admin.categories.create')">+ Tambah Kategori</x-ui.button>
                 </div>
             </form>
         @endif
 
         <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200 text-sm">
+            <x-admin.table>
                 <thead class="admin-thead">
                     <tr>
                         @if ($reorder)
@@ -89,7 +96,7 @@
                         >
                             @if ($reorder)
                                 <td class="px-4 py-3 text-center">
-                                    <x-admin.reorder.handle :label="$category->name" />
+                                    <x-admin.reorder-handle :label="$category->name" />
                                 </td>
                             @endif
                             <td class="px-4 py-3 text-center text-gray-500" data-position>{{ $category->sort_order }}</td>
@@ -111,20 +118,16 @@
                             </td>
                             <td class="px-4 py-3 text-center">
                                 @if ($category->is_published)
-                                    <span class="rounded-sm bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Terbit</span>
+                                    <x-ui.badge>Terbit</x-ui.badge>
                                 @else
-                                    <span class="rounded-sm bg-yellow-100 px-2 py-0.5 text-xs font-medium text-yellow-800">Draft</span>
+                                    <x-ui.badge variant="warning">Draft</x-ui.badge>
                                 @endif
                             </td>
                             @unless ($reorder)
                                 <td class="px-4 py-3">
                                     <div class="flex items-center justify-center gap-2">
-                                        <a href="{{ route('admin.categories.edit', $category) }}" class="whitespace-nowrap rounded bg-secondary-dark px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-primary">Edit</a>
-                                        <form method="POST" action="{{ route('admin.categories.destroy', $category) }}" data-confirm-title="Hapus kategori?" data-confirm-message="Kategori &quot;{{ $category->name }}&quot; akan dihapus permanen. Tindakan ini tidak dapat dibatalkan." data-confirm-label="Ya, hapus">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="rounded border border-primary/30 bg-primary-light px-3 py-1.5 text-xs font-semibold text-primary-dark transition hover:bg-primary hover:text-white">Hapus</button>
-                                        </form>
+                                        <x-ui.button variant="dark" size="xs" href="{{ route('admin.categories.edit', $category) }}">Edit</x-ui.button>
+                                        <x-ui.confirm-delete :action="route('admin.categories.destroy', $category)" title="Hapus kategori?" :message="'Kategori &quot;'.$category->name.'&quot; akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.'" />
                                     </div>
                                 </td>
                             @endunless
@@ -143,7 +146,7 @@
                         </tr>
                     @endforelse
                 </tbody>
-            </table>
+            </x-admin.table>
         </div>
 
         @if (! $reorder && $categories->hasPages())
@@ -152,4 +155,4 @@
             </div>
         @endif
     </div>
-</x-app-layout>
+@endsection

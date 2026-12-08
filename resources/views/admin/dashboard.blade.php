@@ -1,17 +1,18 @@
-<x-app-layout>
-    <x-slot name="header">
-        <h1 class="font-display text-2xl font-bold text-gray-900">Dashboard</h1>
-        <p class="mt-1 text-sm text-gray-500">Selamat datang kembali, {{ auth()->user()->name }}.</p>
-    </x-slot>
+@extends('layouts.app')
 
-    <x-slot name="actions">
-        <x-admin.button variant="secondary" size="sm" :href="route('home')" target="_blank" rel="noopener">Lihat website
-            <x-icon name="external" class="h-3.5 w-3.5" />
-        </x-admin.button>
-    </x-slot>
+@section('header')
+        <x-admin.page-header title="Dashboard">Selamat datang kembali, {{ auth()->user()->name }}.</x-admin.page-header>
+@endsection
 
+@section('actions')
+        <x-ui.button variant="secondary" size="sm" :href="route('home')" target="_blank" rel="noopener">Lihat website
+            <x-ui.icon name="external" class="h-3.5 w-3.5" />
+        </x-ui.button>
+@endsection
+
+@section('content')
     {{-- Banner: elemen visual yang sama dengan halaman login --}}
-    <section class="relative isolate mb-8 overflow-hidden rounded bg-linear-to-br from-primary via-primary-dark to-[#6e0f0e] px-7 py-8 text-white sm:px-10 sm:py-10 lg:py-10">
+    <section class="relative isolate mb-8 overflow-hidden rounded bg-linear-to-br from-primary via-primary-dark to-primary-darker px-7 py-8 text-white sm:px-10 sm:py-10 lg:py-10">
         <div class="pointer-events-none absolute inset-0 -z-10 opacity-[0.12]" style="background-image: linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px); background-size: 40px 40px; background-size: 48px 48px; mask-image: radial-gradient(ellipse at 20% 20%, #000 10%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse at 20% 20%, #000 10%, transparent 75%);"></div>
 
         {{-- Ilustrasi dekoratif: halaman website yang sedang diedit lewat panel (hanya layar lebar, xl ke atas) --}}
@@ -78,7 +79,6 @@
             <a href="{{ route('admin.categories.create') }}" class="col-span-2 inline-flex items-center justify-center rounded bg-white px-4 py-2.5 text-sm font-semibold text-primary-dark transition hover:bg-primary-light sm:col-auto">+ Tambah kategori</a>
             <a href="{{ route('admin.activities.create') }}" class="col-span-2 inline-flex items-center justify-center rounded bg-white px-4 py-2.5 text-sm font-semibold text-primary-dark transition hover:bg-primary-light sm:col-auto">+ Tambah aktivitas</a>
             <a href="{{ route('admin.gallery.index') }}" class="inline-flex items-center justify-center rounded border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20">Kelola galeri</a>
-            <a href="{{ route('admin.profile.edit') }}" class="inline-flex items-center justify-center rounded border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20">Profil akun</a>
         </div>
     </section>
 
@@ -92,11 +92,11 @@
                     <p class="mt-3 font-display text-4xl font-bold text-gray-900">{{ $categoryCount }}</p>
                 </div>
                 <span class="flex h-11 w-11 items-center justify-center rounded bg-primary-light text-primary">
-                    <x-icon name="layers" class="h-5 w-5" />
+                    <x-ui.icon name="layers" class="h-5 w-5" />
                 </span>
             </div>
             <p class="mt-3 text-sm text-gray-500">{{ $categoryPublished }} terbit, {{ $categoryCount - $categoryPublished }} draft</p>
-            <p class="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">Kelola kategori <x-icon name="arrow-forward" class="transition group-hover:translate-x-1" /></p>
+            <p class="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">Kelola kategori <x-ui.icon name="arrow-forward" class="transition group-hover:translate-x-1" /></p>
         </a>
 
         <a href="{{ route('admin.activities.index') }}" class="group relative overflow-hidden rounded border border-gray-200 bg-white p-6 shadow-sm transition hover:border-primary/40">
@@ -107,11 +107,11 @@
                     <p class="mt-3 font-display text-4xl font-bold text-gray-900">{{ $activityCount }}</p>
                 </div>
                 <span class="flex h-11 w-11 items-center justify-center rounded bg-primary-light text-primary">
-                    <x-icon name="list" class="h-5 w-5" />
+                    <x-ui.icon name="list" class="h-5 w-5" />
                 </span>
             </div>
             <p class="mt-3 text-sm text-gray-500">{{ $activityPublished }} terbit, {{ $activityCount - $activityPublished }} draft</p>
-            <p class="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">Kelola aktivitas <x-icon name="arrow-forward" class="transition group-hover:translate-x-1" /></p>
+            <p class="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">Kelola aktivitas <x-ui.icon name="arrow-forward" class="transition group-hover:translate-x-1" /></p>
         </a>
 
         <a href="{{ route('admin.gallery.index') }}" class="group relative overflow-hidden rounded border border-gray-200 bg-white p-6 shadow-sm transition hover:border-primary/40">
@@ -122,11 +122,11 @@
                     <p class="mt-3 font-display text-4xl font-bold text-gray-900">{{ $photoCount }}</p>
                 </div>
                 <span class="flex h-11 w-11 items-center justify-center rounded bg-primary-light text-primary">
-                    <x-icon name="image" class="h-5 w-5" stroke-width="1.7" />
+                    <x-ui.icon name="image" class="h-5 w-5" stroke-width="1.7" />
                 </span>
             </div>
             <p class="mt-3 text-sm text-gray-500">di {{ $activitiesWithGallery }} dari {{ $activityCount }} aktivitas</p>
-            <p class="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">Kelola galeri <x-icon name="arrow-forward" class="transition group-hover:translate-x-1" /></p>
+            <p class="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-primary">Kelola galeri <x-ui.icon name="arrow-forward" class="transition group-hover:translate-x-1" /></p>
         </a>
     </div>
 
@@ -164,7 +164,7 @@
 
         <div class="relative flex items-center gap-4">
             <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-white text-primary shadow-sm ring-1 ring-primary/10">
-                <x-icon name="clock" class="h-5 w-5" stroke-width="1.7" />
+                <x-ui.icon name="clock" class="h-5 w-5" stroke-width="1.7" />
             </span>
 
             <div class="min-w-0">
@@ -191,7 +191,7 @@
     <section class="mt-10" aria-labelledby="recent-title">
         <div class="mb-3 flex items-center justify-between gap-4">
             <h2 id="recent-title" class="text-xs font-bold uppercase tracking-wider text-gray-500">Terakhir diubah</h2>
-            <a href="{{ route('admin.activity-log.index') }}" class="group inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-dark">Lihat semua riwayat <x-icon name="arrow-forward" class="transition group-hover:translate-x-1" /></a>
+            <a href="{{ route('admin.activity-log.index') }}" class="group inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-dark">Lihat semua riwayat <x-ui.icon name="arrow-forward" class="transition group-hover:translate-x-1" /></a>
         </div>
 
         <div class="rounded border border-gray-200 bg-white shadow-sm">
@@ -220,4 +220,4 @@
             @endforelse
         </div>
     </section>
-</x-app-layout>
+@endsection

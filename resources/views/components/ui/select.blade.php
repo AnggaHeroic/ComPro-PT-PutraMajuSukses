@@ -1,0 +1,16 @@
+{{-- Props: label (opsional; bila diisi, tampil bersama pesan error), wrapperClass (class pembungkus saat ada label). Atribut lain diteruskan ke elemen. --}}
+@props(['label' => null, 'wrapperClass' => null])
+
+@if ($label)
+    <div @if ($wrapperClass) class="{{ $wrapperClass }}" @endif>
+        <x-ui.label :for="$attributes->get('id', $attributes->get('name'))" :value="$label" />
+        <select {{ $attributes->merge(['class' => 'block form-control']) }}>
+    {{ $slot }}
+</select>
+        <x-ui.error :messages="$errors->get($attributes->get('name'))" class="mt-2" />
+    </div>
+@else
+    <select {{ $attributes->merge(['class' => 'block form-control']) }}>
+    {{ $slot }}
+</select>
+@endif

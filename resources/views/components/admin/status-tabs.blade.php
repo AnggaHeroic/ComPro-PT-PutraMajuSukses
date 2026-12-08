@@ -1,3 +1,4 @@
+{{-- Props: current, counts, route, params. --}}
 @props(['current' => null, 'counts', 'route', 'params' => []])
 
 @php

@@ -1,33 +1,40 @@
-<x-app-layout>
-    <x-slot name="header">
-        <h1 class="font-display text-2xl font-bold text-gray-900">Aktivitas Usaha</h1>
-        <p class="mt-1 text-sm text-gray-500">Kelola aktivitas usaha dan kode KBLI di setiap kategori.</p>
-    </x-slot>
+@extends('layouts.app')
 
+@section('header')
+        <x-admin.page-header title="Aktivitas Usaha">Kelola aktivitas usaha di setiap kategori.</x-admin.page-header>
+@endsection
+
+@section('content')
     @php
         $filtered = $search !== '' || $status;
         $total = $reorder ? $activities->count() : $activities->total();
         $categoryParam = array_filter(['category' => $categoryId]);
-        $positions = [];
-        $previousCategory = null;
     @endphp
 
     <div
         class="overflow-hidden rounded border border-gray-200 bg-white shadow-sm"
-        @if ($reorder) x-data="reorderList({ url: '{{ route('admin.activities.reorder') }}' })" @endif
+        @if ($reorder) x-data="reorderList" @endif
     >
         @if ($reorder)
+            <form x-ref="form" method="POST" action="{{ route('admin.activities.reorder') }}" class="hidden">
+                @csrf
+                @method('PUT')
+                @if ($categoryId)
+                    <input type="hidden" name="category" value="{{ $categoryId }}">
+                @endif
+                <div x-ref="fields"></div>
+            </form>
             {{-- Mode atur urutan: urutan berlaku di dalam kategori masing-masing --}}
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-200 bg-primary-light/60 px-4 py-3">
-                <x-admin.reorder.toggle :active="true" :href="route('admin.activities.index', $categoryParam)" @click.prevent="cancel($el.href)" />
+                <x-admin.reorder-toggle :active="true" :href="route('admin.activities.index', $categoryParam)" @click.prevent="cancel($el.href)" />
 
                 <p class="text-sm text-gray-600">Seret baris atau pakai tombol panah untuk mengubah urutan di dalam kategorinya. Perubahan baru disimpan saat Anda menekan Selesai.</p>
 
-                <x-admin.reorder.status />
+                <x-admin.reorder-status />
 
                 <div class="ml-auto flex items-center gap-2">
-                    <x-admin.button variant="secondary" :href="route('admin.activities.index', $categoryParam)" @click.prevent="cancel($el.href)">Batal</x-admin.button>
-                    <x-admin.button variant="secondary" :href="route('admin.activities.index', $categoryParam)" @click.prevent="finish($el.href)">Selesai</x-admin.button>
+                    <x-ui.button variant="secondary" :href="route('admin.activities.index', $categoryParam)" @click.prevent="cancel($el.href)">Batal</x-ui.button>
+                    <x-ui.button variant="secondary" :href="route('admin.activities.index', $categoryParam)" @click.prevent="finish($el.href)">Selesai</x-ui.button>
                 </div>
             </div>
         @else
@@ -38,16 +45,16 @@
                     <input type="hidden" name="status" value="{{ $status }}">
                 @endif
 
-                <x-form.select name="category" class="w-full sm:w-56" onchange="this.form.submit()" aria-label="Filter kategori">
+                <x-ui.select name="category" class="w-full sm:w-56" onchange="this.form.submit()" aria-label="Filter kategori">
                     <option value="">Semua kategori</option>
                     @foreach ($categories as $category)
                         <option value="{{ $category->id }}" @selected($categoryId === $category->id)>{{ $category->name }}</option>
                     @endforeach
-                </x-form.select>
+                </x-ui.select>
 
-                <x-admin.search :value="$search" placeholder="Cari nama, alamat URL, atau KBLI..." />
+                <x-admin.search :value="$search" placeholder="Cari nama atau alamat URL..." />
 
-                <x-admin.button variant="secondary" type="submit">Cari</x-admin.button>
+                <x-ui.button variant="secondary" type="submit">Cari</x-ui.button>
 
                 {{-- Jumlah data: baris sendiri di bawah pencarian pada mobile --}}
                 <div class="flex w-full items-center gap-2 sm:w-auto">
@@ -58,19 +65,19 @@
                 </div>
 
                 <div class="flex w-full items-center justify-between gap-4 sm:ml-auto sm:w-auto sm:justify-start">
-                    <x-admin.reorder.toggle
+                    <x-admin.reorder-toggle
                         :href="route('admin.activities.index', $categoryParam + ['reorder' => 1])"
                         :disabled="$filtered || $total < 2"
                         :reason="$filtered ? 'Hapus pencarian atau filter status untuk mengatur urutan.' : 'Perlu minimal dua aktivitas.'"
                     />
 
-                    <x-admin.button :href="route('admin.activities.create', $categoryParam)">+ Tambah Aktivitas</x-admin.button>
+                    <x-ui.button :href="route('admin.activities.create', $categoryParam)">+ Tambah Aktivitas</x-ui.button>
                 </div>
             </form>
         @endif
 
         <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200 text-sm">
+            <x-admin.table>
                 <thead class="admin-thead">
                     <tr>
                         @if ($reorder)
@@ -91,18 +98,12 @@
                     @if ($reorder) x-ref="body" @pointerdown="down($event)" @pointermove="drag($event)" @pointerup="drop($event)" @pointercancel="drop($event)" @endif
                 >
                     @forelse ($activities as $activity)
-                        @php
-                            $positions[$activity->service_category_id] = ($positions[$activity->service_category_id] ?? 0) + 1;
-                            $startsGroup = $reorder && $previousCategory !== null && $previousCategory !== $activity->service_category_id;
-                            $previousCategory = $activity->service_category_id;
-                        @endphp
-
                         <tr
                             @class([
                                 'transition',
                                 'hover:bg-gray-50' => ! $reorder,
                                 'bg-white hover:bg-primary-light/40' => $reorder,
-                                'border-t-4 border-gray-200' => $startsGroup,
+                                'border-t-4 border-gray-200' => $reorder && ! $loop->first && $positions[$activity->id] === 1,
                             ])
                             @if ($reorder)
                                 data-id="{{ $activity->id }}"
@@ -111,9 +112,9 @@
                         >
                             @if ($reorder)
                                 <td class="px-4 py-3 text-center">
-                                    <x-admin.reorder.handle :label="$activity->name" />
+                                    <x-admin.reorder-handle :label="$activity->name" />
                                 </td>
-                                <td class="px-4 py-3 text-center text-gray-500" data-position>{{ $positions[$activity->service_category_id] }}</td>
+                                <td class="px-4 py-3 text-center text-gray-500" data-position>{{ $positions[$activity->id] }}</td>
                             @endif
                             <td class="px-4 py-3">
                                 <div class="flex items-center gap-3">
@@ -125,9 +126,6 @@
                                     <div class="min-w-0">
                                         <p class="max-w-md font-medium leading-snug text-gray-900">{{ $activity->name }}</p>
                                         <p class="mt-0.5 text-xs text-gray-500">
-                                            @if ($activity->kbli_code)
-                                                <span class="font-mono">KBLI {{ $activity->kbli_code }}</span> &middot;
-                                            @endif
                                             @if ($activity->slug)<span class="font-mono">{{ $activity->slug }}</span>@else<span class="italic">Belum ada URL (draft)</span>@endif
                                         </p>
                                     </div>
@@ -138,26 +136,22 @@
                             </td>
                             <td class="px-4 py-3 text-center">
                                 <a href="{{ route('admin.gallery.show', $activity) }}" class="inline-flex items-center gap-1 text-xs font-semibold {{ $activity->images_count > 0 ? 'text-primary-dark' : 'text-gray-400' }} hover:text-primary" title="Kelola galeri">
-                                    <x-icon name="image" class="h-3.5 w-3.5" />
+                                    <x-ui.icon name="image" class="h-3.5 w-3.5" />
                                     {{ $activity->images_count }}
                                 </a>
                             </td>
                             <td class="px-4 py-3 text-center">
                                 @if ($activity->is_published)
-                                    <span class="rounded-sm bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Terbit</span>
+                                    <x-ui.badge>Terbit</x-ui.badge>
                                 @else
-                                    <span class="rounded-sm bg-yellow-100 px-2 py-0.5 text-xs font-medium text-yellow-800">Draft</span>
+                                    <x-ui.badge variant="warning">Draft</x-ui.badge>
                                 @endif
                             </td>
                             @unless ($reorder)
                                 <td class="px-4 py-3">
                                     <div class="flex items-center justify-center gap-2">
-                                        <a href="{{ route('admin.activities.edit', $activity) }}" class="whitespace-nowrap rounded bg-secondary-dark px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-primary">Edit</a>
-                                        <form method="POST" action="{{ route('admin.activities.destroy', $activity) }}" data-confirm-title="Hapus aktivitas?" data-confirm-message="Aktivitas &quot;{{ $activity->name }}&quot; beserta galerinya akan dihapus permanen. Tindakan ini tidak dapat dibatalkan." data-confirm-label="Ya, hapus">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="rounded border border-primary/30 bg-primary-light px-3 py-1.5 text-xs font-semibold text-primary-dark transition hover:bg-primary hover:text-white">Hapus</button>
-                                        </form>
+                                        <x-ui.button variant="dark" size="xs" href="{{ route('admin.activities.edit', $activity) }}">Edit</x-ui.button>
+                                        <x-ui.confirm-delete :action="route('admin.activities.destroy', $activity)" title="Hapus aktivitas?" :message="'Aktivitas &quot;'.$activity->name.'&quot; beserta galerinya akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.'" />
                                     </div>
                                 </td>
                             @endunless
@@ -174,7 +168,7 @@
                         </tr>
                     @endforelse
                 </tbody>
-            </table>
+            </x-admin.table>
         </div>
 
         @if (! $reorder && $activities->hasPages())
@@ -183,4 +177,4 @@
             </div>
         @endif
     </div>
-</x-app-layout>
+@endsection

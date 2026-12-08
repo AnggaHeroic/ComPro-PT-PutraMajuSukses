@@ -1,4 +1,4 @@
-@extends(\App\Support\ErrorLayout::name())
+@extends(\App\Helpers\ErrorLayoutHelper::name())
 
 @section('title', 'Sesi Berakhir')
 
@@ -52,18 +52,18 @@
                         <div class="mt-8 flex flex-wrap gap-3">
 
                             {{-- Reload the previous page with a fresh session --}}
-                            <x-button href="{{ url()->previous(url('/')) }}">
+                            <x-web.button href="{{ url()->previous(url('/')) }}">
                                 Muat Ulang Halaman
-                                <x-icon name="arrow-right" class="h-4 w-4" />
-                            </x-button>
+                                <x-ui.icon name="arrow-right" class="h-4 w-4" />
+                            </x-web.button>
 
                             {{-- Back to Home --}}
-                            <x-button
+                            <x-web.button
                                 href="{{ url('/') }}"
                                 variant="secondary"
                             >
                                 Kembali ke Beranda
-                            </x-button>
+                            </x-web.button>
                         </div>
                     </div>
 
@@ -79,7 +79,7 @@
                             <div
                                 class="w-full max-w-[620px] text-primary"
                             >
-                                <x-icon name="error-419"
+                                <x-ui.icon name="error-419"
                                     class="h-auto w-full"
                                 />
                             </div>
