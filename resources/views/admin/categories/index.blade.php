@@ -12,7 +12,7 @@
 
     <div
         class="overflow-hidden rounded border border-gray-200 bg-white shadow-sm"
-        @if ($reorder) x-data="reorderList" @endif
+        @if ($reorder) x-data="reorderList" data-unsaved-scope @endif
     >
         @if ($reorder)
             {{-- Mode atur urutan --}}
@@ -23,14 +23,14 @@
             </form>
 
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-200 bg-primary-light/60 px-4 py-3">
-                <x-admin.reorder-toggle :active="true" :href="route('admin.categories.index')" @click.prevent="cancel($el.href)" />
+                <x-admin.reorder-toggle :active="true" :href="route('admin.categories.index')" data-unsaved-skip @click.prevent="cancel($el.href)" />
 
                 <p class="text-sm text-gray-600">Seret baris atau pakai tombol panah untuk mengubah urutan. Perubahan baru disimpan saat Anda menekan Selesai.</p>
 
                 <x-admin.reorder-status />
 
                 <div class="ml-auto flex items-center gap-2">
-                    <x-ui.button variant="secondary" :href="route('admin.categories.index')" @click.prevent="cancel($el.href)">Batal</x-ui.button>
+                    <x-ui.button variant="secondary" :href="route('admin.categories.index')" data-unsaved-skip @click.prevent="cancel($el.href)">Batal</x-ui.button>
                     <x-ui.button variant="secondary" :href="route('admin.categories.index')" @click.prevent="finish($el.href)">Selesai</x-ui.button>
                 </div>
             </div>

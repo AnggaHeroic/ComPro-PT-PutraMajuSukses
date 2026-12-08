@@ -15,16 +15,6 @@ export default (Alpine) => () => ({
     scrollTimer: null,
     snapshot: '',
 
-    init() {
-        // Cegah kehilangan urutan yang belum disimpan saat halaman ditinggalkan.
-        window.addEventListener('beforeunload', (event) => {
-            if (this.dirty && !this.saving) {
-                event.preventDefault();
-                event.returnValue = '';
-            }
-        });
-    },
-
     rows() {
         return Array.from(this.$refs.body.querySelectorAll('tr[data-id]'));
     },

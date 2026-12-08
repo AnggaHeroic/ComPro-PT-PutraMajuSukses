@@ -32,7 +32,7 @@
         </div>
     @else
         <div x-data="galleryOrder(@js($images->pluck('id')->all()), @js($images->pluck('image_url', 'id')))">
-            <form method="POST" action="{{ route('admin.gallery.reorder', $activity) }}" data-confirm-title="Simpan urutan foto?" data-confirm-message="Urutan baru langsung dipakai di website." data-confirm-label="Ya, simpan" class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <form method="POST" action="{{ route('admin.gallery.reorder', $activity) }}" data-unsaved-guard data-confirm-title="Simpan urutan foto?" data-confirm-message="Urutan baru langsung dipakai di website." data-confirm-label="Ya, simpan" class="mb-4 flex flex-wrap items-center justify-between gap-3">
                 @csrf
                 @method('PUT')
 

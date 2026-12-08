@@ -56,8 +56,8 @@ class UnsavedGuardTest extends TestCase
         ActivityImage::create(['business_activity_id' => $this->activity->id, 'image_path' => 'galleries/x.webp', 'sort_order' => 1]);
         ActivityImage::create(['business_activity_id' => $this->activity->id, 'image_path' => 'galleries/y.webp', 'sort_order' => 2]);
 
-        // Satu form unggah + satu form ubah per foto; form urutan punya penanda sendiri dan tidak dijaga.
-        $this->assertSame(3, $this->guarded($this->get("/admin/gallery/{$this->activity->id}")->assertOk()->getContent()));
+        // Satu form unggah, satu form urutan, dan satu form ubah per foto.
+        $this->assertSame(4, $this->guarded($this->get("/admin/gallery/{$this->activity->id}")->assertOk()->getContent()));
     }
 
     public function test_lists_search_forms_and_delete_forms_are_never_guarded(): void
