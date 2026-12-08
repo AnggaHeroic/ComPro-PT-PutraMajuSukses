@@ -2,11 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\LogsActivity;
 use App\Models\Concerns\ResolvesImageUrl;
-use App\Observers\BusinessActivityObserver;
-use App\Support\Slug;
+use Database\Factories\BusinessActivityFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,38 +14,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
-    'service_category_id', 'kbli_code', 'name', 'slug', 'short_description',
+    'service_category_id', 'name', 'slug', 'short_description',
     'description', 'image_path', 'sort_order', 'is_published',
 ])]
-#[ObservedBy(BusinessActivityObserver::class)]
 class BusinessActivity extends Model
 {
-    /** @use HasFactory<\Database\Factories\BusinessActivityFactory> */
-    use HasFactory, ResolvesImageUrl;
-
-    /**
-     * Slug dibuat otomatis dari nama saat aktivitas diterbitkan (unik di dalam
-     * kategorinya). Draft tidak memiliki slug; slug yang sudah ada dipertahankan,
-     * kecuali bentrok setelah aktivitas dipindah ke kategori lain.
-     */
-    protected static function booted(): void
-    {
-        static::saving(function (self $activity) {
-            if (! $activity->is_published) {
-                return;
-            }
-
-            $taken = fn (string $slug) => static::query()
-                ->where('service_category_id', $activity->service_category_id)
-                ->where('slug', $slug)
-                ->when($activity->exists, fn ($query) => $query->whereKeyNot($activity->getKey()))
-                ->exists();
-
-            if (blank($activity->slug) || ($activity->isDirty('service_category_id') && $taken($activity->slug))) {
-                $activity->slug = Slug::unique((string) $activity->name, $taken, 150);
-            }
-        });
-    }
+    /** @use HasFactory<BusinessActivityFactory> */
+    use HasFactory, LogsActivity, ResolvesImageUrl;
 
     protected function casts(): array
     {
@@ -79,5 +53,26 @@ class BusinessActivity extends Model
     protected function imageUrl(): Attribute
     {
         return Attribute::get(fn () => $this->resolveImageUrl($this->image_path));
+    }
+
+    public function activityFieldLabels(): array
+    {
+        return [
+            'service_category_id' => 'Kategori', 'name' => 'Nama', 'slug' => 'Alamat URL',
+            'short_description' => 'Deskripsi singkat', 'description' => 'Deskripsi detail', 'image_path' => 'Gambar',
+            'is_published' => 'Status',
+        ];
+    }
+
+    public function activityContext(string $event): array
+    {
+        $context = ['category' => (string) $this->category()->value('name')];
+
+        return $event === 'created' ? [...$context, 'status' => $this->statusLabel()] : $context;
+    }
+
+    private function statusLabel(): string
+    {
+        return $this->is_published ? 'Terbit' : 'Draft';
     }
 }

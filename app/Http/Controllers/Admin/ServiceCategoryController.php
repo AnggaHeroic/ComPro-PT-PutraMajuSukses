@@ -2,168 +2,129 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\ActionBlockedException;
+use App\Helpers\RedirectHelper;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Admin\ReorderItemsRequest;
-use App\Http\Requests\Admin\ServiceCategoryRequest;
-use App\Models\ActivityLog;
+use App\Http\Requests\Admin\ListFilterRequest;
+use App\Http\Requests\Admin\ReorderRequest;
+use App\Http\Requests\Admin\StoreServiceCategoryRequest;
+use App\Http\Requests\Admin\UpdateServiceCategoryRequest;
 use App\Models\ServiceCategory;
-use App\Services\ImageUploader;
-use App\Support\ActivityLogger;
-use App\Support\Reorder;
-use App\Support\SaveRedirect;
-use App\Support\StatusFilter;
-use Illuminate\Http\JsonResponse;
+use App\Services\ServiceCategoryService;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Throwable;
 
 class ServiceCategoryController extends Controller
 {
-    private const UPLOAD_FIELDS = ['image', 'remove_image', 'icon_image', 'remove_icon_image', 'status'];
+    private const NON_COLUMN_FIELDS = ['image', 'remove_image', 'icon_image', 'remove_icon_image', 'status'];
 
-    public function index(Request $request): View
+    public function __construct(private ServiceCategoryService $categoryService) {}
+
+    public function index(ListFilterRequest $request): View
     {
-        $search = trim((string) $request->query('q'));
-        $status = StatusFilter::fromRequest($request);
-        $counts = StatusFilter::counts(ServiceCategory::query());
+        $search = (string) $request->validated('q');
+        $status = $request->validated('status');
 
-        // Mode atur urutan: hanya tanpa pencarian/filter, memuat semua baris agar urutan utuh.
+        // Mode atur urutan hanya tanpa pencarian/filter agar urutan yang disimpan utuh.
         $reorder = $request->boolean('reorder') && $search === '' && $status === null;
 
-        $query = ServiceCategory::query()
-            ->tap(fn ($query) => StatusFilter::apply($query, $status))
-            ->withCount('activities')
-            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search) {
-                $query->where('name', 'like', "%{$search}%")
-                    ->orWhere('slug', 'like', "%{$search}%");
-            }))
-            ->ordered();
-
-        $categories = $reorder ? $query->get() : $query->paginate(15)->withQueryString();
-
-        return view('admin.categories.index', compact('categories', 'search', 'status', 'counts', 'reorder'));
+        return view('admin.categories.index', [
+            'categories' => $reorder
+                ? $this->categoryService->all()
+                : $this->categoryService->paginate($search, $status)->withQueryString(),
+            'counts' => $this->categoryService->statusCounts(),
+            'search' => $search,
+            'status' => $status,
+            'reorder' => $reorder,
+        ]);
     }
 
     public function create(): View
     {
-        $category = new ServiceCategory([
-            'sort_order' => (int) ServiceCategory::max('sort_order') + 1,
-            'is_published' => true,
+        return view('admin.categories.create', [
+            'category' => new ServiceCategory([
+                'sort_order' => $this->categoryService->nextOrder(),
+                'is_published' => true,
+            ]),
         ]);
-
-        return view('admin.categories.form', compact('category'));
     }
 
-    public function store(ServiceCategoryRequest $request, ImageUploader $images): RedirectResponse
+    public function store(StoreServiceCategoryRequest $request): RedirectResponse
     {
-        $path = $images->storeFromRequest($request, 'categories');
-
         try {
-            $iconPath = $images->storeFromRequest($request, 'category-icons', 'icon_image', 256);
-        } catch (Throwable $e) {
-            $images->release($path);
-
+            $category = $this->categoryService->store(
+                $request->safe()->except(self::NON_COLUMN_FIELDS),
+                $request->file('image'),
+                $request->file('icon_image'),
+            );
+        } catch (ValidationException $e) {
             throw $e;
+        } catch (Throwable $e) {
+            report($e);
+
+            return RedirectHelper::failure('Gagal menyimpan kategori.', true);
         }
 
-        try {
-            $category = ServiceCategory::create([
-                ...$request->safe()->except(self::UPLOAD_FIELDS),
-                'sort_order' => (int) ServiceCategory::max('sort_order') + 1,
-                'image_path' => $path,
-                'icon_image_path' => $iconPath,
-            ]);
-        } catch (Throwable $e) {
-            $images->release($path);
-            $images->release($iconPath);
-
-            throw $e;
-        }
-
-        return SaveRedirect::toIndex('admin.categories.index', $category->is_published, 'Kategori berhasil ditambahkan.');
+        return RedirectHelper::afterSave('admin.categories.index', $category->is_published, 'Kategori berhasil ditambahkan.');
     }
 
     public function edit(ServiceCategory $category): View
     {
-        return view('admin.categories.form', compact('category'));
+        return view('admin.categories.edit', compact('category'));
     }
 
-    public function update(ServiceCategoryRequest $request, ServiceCategory $category, ImageUploader $images): RedirectResponse
+    public function update(UpdateServiceCategoryRequest $request, ServiceCategory $category): RedirectResponse
     {
-        $data = $request->safe()->except(self::UPLOAD_FIELDS);
-        $oldPath = $category->image_path;
-        $oldIconPath = $category->icon_image_path;
-        $newPath = $images->storeFromRequest($request, 'categories');
-
         try {
-            $newIconPath = $images->storeFromRequest($request, 'category-icons', 'icon_image', 256);
-        } catch (Throwable $e) {
-            $images->release($newPath);
-
+            $this->categoryService->update(
+                $category,
+                $request->safe()->except(self::NON_COLUMN_FIELDS),
+                $request->file('image'),
+                $request->file('icon_image'),
+                $request->boolean('remove_image'),
+                $request->boolean('remove_icon_image'),
+            );
+        } catch (ValidationException $e) {
             throw $e;
+        } catch (Throwable $e) {
+            report($e);
+
+            return RedirectHelper::failure('Gagal memperbarui kategori.', true);
         }
 
-        if ($newPath !== null) {
-            $data['image_path'] = $newPath;
-        } elseif ($request->boolean('remove_image')) {
-            $data['image_path'] = null;
-        }
+        return RedirectHelper::afterSave('admin.categories.index', $category->is_published, 'Kategori berhasil diperbarui.');
+    }
 
-        if ($newIconPath !== null) {
-            $data['icon_image_path'] = $newIconPath;
-        } elseif ($request->boolean('remove_icon_image')) {
-            $data['icon_image_path'] = null;
-        }
-
+    public function destroy(ServiceCategory $category): RedirectResponse
+    {
         try {
-            $category->update($data);
+            $this->categoryService->delete($category);
+        } catch (ActionBlockedException $e) {
+            // Pesannya memang ditulis untuk admin, jadi aman ditampilkan.
+            return RedirectHelper::failureTo('admin.categories.index', $e->getMessage());
         } catch (Throwable $e) {
-            $images->release($newPath);
-            $images->release($newIconPath);
+            report($e);
 
-            throw $e;
+            return RedirectHelper::failure('Gagal menghapus kategori.');
         }
 
-        if (array_key_exists('image_path', $data)) {
-            $images->release($oldPath);
-        }
-
-        if (array_key_exists('icon_image_path', $data)) {
-            $images->release($oldIconPath);
-        }
-
-        return SaveRedirect::toIndex('admin.categories.index', $category->is_published, 'Kategori berhasil diperbarui.');
+        return RedirectHelper::success('admin.categories.index', 'Kategori berhasil dihapus.');
     }
 
-    public function destroy(ServiceCategory $category, ImageUploader $images): RedirectResponse
+    public function reorder(ReorderRequest $request): RedirectResponse
     {
-        $count = $category->activities()->count();
+        try {
+            $this->categoryService->reorder($request->validated('order'));
+        } catch (ValidationException $e) {
+            return RedirectHelper::failureTo('admin.categories.index', $e->validator->errors()->first('order'));
+        } catch (Throwable $e) {
+            report($e);
 
-        if ($count > 0) {
-            return redirect()
-                ->route('admin.categories.index')
-                ->with('error', "Kategori \"{$category->name}\" masih memiliki {$count} aktivitas. Pindahkan atau hapus aktivitasnya terlebih dahulu.");
+            return RedirectHelper::failure('Gagal menyimpan urutan kategori.');
         }
 
-        $category->delete();
-        $images->release($category->image_path);
-        $images->release($category->icon_image_path);
-
-        return redirect()
-            ->route('admin.categories.index')
-            ->with('success', 'Kategori berhasil dihapus.');
-    }
-
-    /**
-     * Simpan urutan baru dari drag-and-drop. Daftar id harus persis semua kategori.
-     */
-    public function reorder(ReorderItemsRequest $request): JsonResponse
-    {
-        Reorder::apply(ServiceCategory::query(), $request->validated('order'), 'kategori');
-
-        ActivityLogger::record(ActivityLog::ACTION_REORDERED, 'Kategori', 'Mengubah urutan kategori');
-
-        return response()->json(['message' => 'Urutan kategori disimpan.']);
+        return RedirectHelper::success('admin.categories.index', 'Urutan kategori disimpan.');
     }
 }

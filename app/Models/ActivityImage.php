@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\ResolvesImageUrl;
+use Database\Factories\ActivityImageFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['business_activity_id', 'image_path', 'caption', 'sort_order'])]
 class ActivityImage extends Model
 {
-    /** @use HasFactory<\Database\Factories\ActivityImageFactory> */
+    /** @use HasFactory<ActivityImageFactory> */
     use HasFactory, ResolvesImageUrl;
 
     protected function casts(): array

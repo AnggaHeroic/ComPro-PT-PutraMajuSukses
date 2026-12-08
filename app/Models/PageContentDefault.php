@@ -6,6 +6,4 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
 #[Fillable(['page', 'key', 'value'])]
-class PageContentDefault extends Model
-{
-}
+class PageContentDefault extends Model {}

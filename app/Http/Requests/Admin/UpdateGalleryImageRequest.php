@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Helpers\UploadHelper;
 use App\Http\Requests\Admin\Concerns\IndonesianMessages;
-use App\Services\ImageUploader;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -24,7 +24,7 @@ class UpdateGalleryImageRequest extends FormRequest
     {
         return [
             'caption' => ['nullable', 'string', 'max:255'],
-            'image' => ['nullable', ...ImageUploader::rules()],
+            'image' => ['nullable', ...UploadHelper::rules()],
         ];
     }
 

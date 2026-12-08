@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
-use App\Http\Controllers\Auth\PasswordController;
 use Illuminate\Support\Facades\Route;
 
 // Registrasi publik, reset password via email, dan verifikasi email sengaja
@@ -12,10 +11,6 @@ Route::middleware('guest')->group(function () {
 
     Route::post('login', [AuthenticatedSessionController::class, 'store'])
         ->middleware('throttle:60,1');
-});
-
-Route::middleware(['auth', 'admin.idle'])->group(function () {
-    Route::put('password', [PasswordController::class, 'update'])->name('password.update');
 });
 
 Route::middleware('auth')->group(function () {

@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Support\IdleSession;
+use App\Services\IdleSessionService;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -13,15 +13,15 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class AdminIdleTimeout
 {
+    public function __construct(private IdleSessionService $idleSession) {}
+
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
 
         if ($user) {
-            $idle = IdleSession::idleSeconds($request);
-
-            if ($idle !== null && $idle >= IdleSession::timeoutMinutes() * 60) {
-                IdleSession::expire($request, $user);
+            if ($this->idleSession->isExpired($request)) {
+                $this->idleSession->expire($request, $user);
 
                 if ($request->expectsJson() || $request->ajax()) {
                     return response()->json([
@@ -33,11 +33,8 @@ class AdminIdleTimeout
                 return redirect()->route('login');
             }
 
-            // Selama peringatan tampil, berpindah halaman atau memuat ulang tidak melanjutkan sesi;
-            // hanya "Tetap masuk" (keep-alive) yang melakukannya.
-            if (! $request->session()->get(IdleSession::WARNING_KEY)) {
-                $request->session()->put(IdleSession::KEY, now()->timestamp);
-            }
+            // Selama peringatan tampil, hanya "Tetap masuk" (keep-alive) yang melanjutkan sesi.
+            $this->idleSession->touch($request);
         }
 
         return $next($request);

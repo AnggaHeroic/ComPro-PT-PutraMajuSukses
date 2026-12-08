@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Helpers\UploadHelper;
 use App\Http\Requests\Admin\Concerns\IndonesianMessages;
-use App\Services\ImageUploader;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -18,7 +18,7 @@ class StoreGalleryImagesRequest extends FormRequest
     {
         return [
             'images' => ['required', 'array', 'min:1', 'max:'.config('images.gallery_max_per_upload')],
-            'images.*' => ['required', ...ImageUploader::rules()],
+            'images.*' => ['required', ...UploadHelper::rules()],
         ];
     }
 
