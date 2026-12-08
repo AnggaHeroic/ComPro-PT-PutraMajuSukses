@@ -1,3 +1,4 @@
+{{-- Props: categories (wajib), offset, gridClass. Kisi kartu kategori layanan. --}}
 @props([
     'categories',
     'offset' => 0,

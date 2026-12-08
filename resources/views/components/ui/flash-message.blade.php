@@ -1,3 +1,4 @@
+{{-- Props: tidak ada. Menampilkan flash success/error dari session; dipanggil sekali di layout. --}}
 @if (session('success'))
     <div
         x-data="{ show: true }"

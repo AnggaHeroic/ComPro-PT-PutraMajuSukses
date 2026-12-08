@@ -22,8 +22,8 @@ return [
     | Akun admin awal
     |--------------------------------------------------------------------------
     |
-    | Dibuat otomatis oleh "php artisan migrate" saat database masih tanpa akun
-    | (lihat migrasi seed_initial_site_data). Isi di .env sebelum deploy.
+    | Dibuat atau diperbarui oleh "php artisan db:seed" (juga lewat "migrate --seed")
+    | (lihat AdminUserSeeder). Isi di .env sebelum deploy.
     |
     */
 

@@ -32,7 +32,7 @@ class ActivityLog extends Model
     public const ACTION_TIMEOUT = 'timeout';
 
     /**
-     * Aksi yang mengubah isi situs (bukan masuk/keluar atau ganti password); dipakai panel
+     * Aksi yang mengubah isi situs (bukan masuk/keluar akun); dipakai panel
      * "Terakhir diubah" di dashboard.
      *
      * @return list<string>
@@ -220,7 +220,7 @@ class ActivityLog extends Model
     /**
      * Keterangan dipecah untuk tampilan: kalimat utama, lalu keterangan tambahan dalam tanda kurung di
      * baris berikutnya, mis. ['Mengubah kategori "X"', '(yang diubah: Nama)']. Tanpa tanda kurung di akhir,
-     * seluruh kalimat menjadi baris pertama dan baris kedua null. Teks yang tersimpan tidak berubah.
+     * seluruh kalimat menjadi baris pertama dan baris kedua null.
      *
      * @return array{0: string, 1: string|null}
      */

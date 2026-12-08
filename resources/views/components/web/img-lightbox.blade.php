@@ -1,3 +1,4 @@
+{{-- Props: images (daftar URL). Pratinjau foto layar penuh, dibuka lewat event documentation-open. --}}
 @props([
     'images' => [],
 ])

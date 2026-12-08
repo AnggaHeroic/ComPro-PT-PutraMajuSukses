@@ -1,3 +1,4 @@
+{{-- Props: name (wajib), items, itemLabel, max, maxItems, minItems. Daftar butir teks yang bisa ditambah dan dihapus. --}}
 @props([
     'name',
     'items' => [],

@@ -1,3 +1,4 @@
+{{-- Props: href (bila diisi jadi tautan), variant, type. Tombol halaman publik. --}}
 @props([
     'href' => null,
     'variant' => 'primary',

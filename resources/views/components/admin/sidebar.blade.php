@@ -1,3 +1,4 @@
+{{-- Props: tidak ada ($draftCounts disuplai view composer). Menu samping panel admin. --}}
 @php
     $user = Auth::user();
     $initial = \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($user->name, 0, 1));

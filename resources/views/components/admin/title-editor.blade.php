@@ -1,3 +1,4 @@
+{{-- Props: id (wajib), name (wajib), value, max. Editor judul dengan penanda warna. --}}
 @props(['id', 'name', 'value' => '', 'max' => 200])
 
 {{-- Editor judul sederhana: blok teks diberi warna merah dengan tombol; disimpan sebagai teks dengan penanda *kata*. --}}

@@ -1,3 +1,4 @@
+{{-- Props: title (wajib), value (wajib), type, description, href, border. Satu kartu informasi kontak. --}}
 @props([
     'type' => 'default',
     'title',

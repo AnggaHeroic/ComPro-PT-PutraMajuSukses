@@ -1,3 +1,4 @@
+{{-- Props: tidak ada ($siteInfo dan $navCategories disuplai view composer). --}}
 @php
     // Footer menyesuaikan diri: <= 6 kategori satu kolom; 7-12 dua kolom;
     // lebih dari 12 hanya 12 pertama + tautan ke semua bidang usaha.

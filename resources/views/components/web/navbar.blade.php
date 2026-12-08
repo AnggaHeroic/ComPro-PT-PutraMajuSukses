@@ -1,3 +1,4 @@
+{{-- Props: tidak ada ($siteInfo dan $navCategories disuplai view composer). --}}
 @php
     $isHomeActive = request()->routeIs('home');
     $isAboutActive = request()->routeIs('about');
