@@ -6,7 +6,7 @@ use App\Models\BusinessActivity;
 use App\Models\PageContent;
 use App\Models\ServiceCategory;
 use App\Models\User;
-use App\Support\PageContents;
+use App\Services\PageContentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -25,7 +25,7 @@ class ServicesPageContentTest extends TestCase
     private function texts(array $overrides = []): array
     {
         $texts = [];
-        foreach (PageContents::fields('services') as $key => $field) {
+        foreach (app(PageContentService::class)->fields('services') as $key => $field) {
             $texts[$key] = $field['default'];
         }
 
@@ -118,7 +118,7 @@ class ServicesPageContentTest extends TestCase
 
     public function test_pages_are_listed_in_the_same_order_as_the_navbar(): void
     {
-        $this->assertSame(['home', 'about', 'services', 'contact'], array_keys(PageContents::definitions()));
+        $this->assertSame(['home', 'about', 'services', 'contact'], array_keys(config('page_contents')));
 
         $this->get('/admin/pages')->assertSeeInOrder(['Beranda', 'Tentang Kami', 'Layanan &amp; Jasa', 'Kontak Kami'], false);
     }

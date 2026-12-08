@@ -2,7 +2,7 @@
 
 Situs profil perusahaan PT. Putra Maju Sukses beserta CMS admin untuk mengelola konten halaman, kategori usaha, aktivitas usaha, dan galeri. Dibangun dengan Laravel 13, Blade, Tailwind CSS v4, dan Alpine.js.
 
-> **Status database.** Saat ini pengembangan dan pengujian lokal memakai **SQLite**. **MySQL 8** baru dipakai pada tahap deploy, dengan menjalankan `php artisan migrate` di server (lihat [Deploy ke server (MySQL)](#deploy-ke-server-mysql)). Kode, migrasi, dan seluruh tes sudah diuji di MySQL 8.
+> **Status database.** Saat ini pengembangan dan pengujian lokal memakai **SQLite**. **MySQL 8** baru dipakai pada tahap deploy, dengan menjalankan `php artisan migrate --seed` di server (lihat [Deploy ke server (MySQL)](#deploy-ke-server-mysql)). Kode, migrasi, seeder, dan seluruh tes sudah diuji di MySQL 8.0.
 
 ## Isi README
 
@@ -42,7 +42,6 @@ Situs profil perusahaan PT. Putra Maju Sukses beserta CMS admin untuk mengelola 
 | Aktivitas Usaha | Tambah, ubah, hapus, dan urutkan aktivitas per kategori |
 | Galeri | Foto dokumentasi tiap aktivitas (unggah banyak sekaligus, caption, urutan) |
 | Riwayat Aktivitas | Catatan siapa mengubah apa dan kapan, dengan tab, filter, dan pencarian |
-| Profil | Ubah nama, email, dan password admin |
 
 Admin keluar otomatis bila tidak aktif (bawaan 30 menit, dengan peringatan 2 menit sebelumnya). Tiga kali salah memasukkan password mengunci percobaan berikutnya selama 10 detik.
 
@@ -100,17 +99,15 @@ ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=ganti-dengan-password-anda
 ```
 
-`ADMIN_EMAIL` dan `ADMIN_PASSWORD` wajib terisi. Jika kosong, migrasi berhenti dengan pesan yang jelas.
+`ADMIN_EMAIL` dan `ADMIN_PASSWORD` wajib terisi. Jika kosong, seeder memberi peringatan dan akun admin tidak dibuat.
 
-### 5. Jalankan migrasi
+### 5. Jalankan migrasi dan seeder
 
 ```bash
-php artisan migrate
+php artisan migrate --seed
 ```
 
-Selain membuat tabel, perintah ini mengisi akun admin dan katalog bawaan (5 kategori dan 14 aktivitas usaha). Bagian yang sudah ada tidak ditimpa, jadi aman dijalankan ulang.
-
-> Data awal dipasang oleh migrasi `seed_initial_site_data`, bukan hanya oleh seeder. Karena itu `php artisan migrate` saja sudah cukup untuk mendapat situs yang terisi, baik di SQLite maupun MySQL.
+Perintah ini membuat tabel, lalu mengisi akun admin dan katalog bawaan (5 kategori dan 14 aktivitas usaha). Pakai `--seed` pada instalasi pertama saja: bila dijalankan ulang, password admin kembali ke nilai di `.env` dan kategori bawaan yang sudah dihapus dibuat lagi.
 
 ### 6. Tautkan folder unggahan
 
@@ -159,36 +156,35 @@ Jika hanya ingin melihat hasilnya tanpa mengembangkan, jalankan `npm run build` 
 
 ```
 app/
+  Helpers/              Utilitas tanpa status: RedirectHelper, OrderHelper, SlugHelper,
+                        StatusHelper, LinkHelper, UploadHelper, dan lainnya
   Http/
-    Controllers/        Controller publik (ServiceController), Auth/, dan Admin/ untuk CMS
+    Controllers/        Web/ (publik), Admin/ (CMS), Auth/ (login dan logout)
     Middleware/         AdminIdleTimeout: keluar otomatis bila admin tidak aktif
     Requests/           Form Request: validasi tiap form, ada di Admin/
   Models/               ServiceCategory, BusinessActivity, ActivityImage, PageContent,
-                        PageContentDefault, ActivityLog, User
-  Observers/            Mencatat tambah, ubah, hapus model ke riwayat aktivitas
-  Providers/            AppServiceProvider: view composer navbar dan footer, pencatat masuk/keluar
-  Services/             ImageUploader: mengolah dan menyimpan gambar unggahan
-  Support/              Helper tanpa status: StatusFilter, Reorder, SaveRedirect, Icons,
-                        ActivityLogger, PageContents, Slug, IdleSession, dan lainnya
+                        PageContentDefault, ActivityLog, User; trait di Concerns/
+  Providers/            AppServiceProvider: view composer dan pencatat masuk/keluar
+  Services/             Logika bisnis dan query per modul
 config/
   admin.php             Batas tidak aktif, akun admin awal, pembatasan login
   images.php            Aturan unggah gambar dan batas galeri
 database/
-  migrations/           Termasuk migrasi yang mengisi data awal situs
+  migrations/           Struktur tabel saja; data awal ada di seeders
   seeders/              ServiceCatalogSeeder (5 kategori dan 14 aktivitas)
 resources/
   css/app.css           Token tema (warna, font) dan utilitas CSS bersama
   js/
     app.js              Skrip situs publik (carousel)
-    admin.js            Skrip panel admin dan halaman login
+    admin.js            Skrip panel admin dan login; tiap fitur punya berkas di sebelahnya
     lightbox.js         Lightbox foto, dipakai publik dan galeri admin
     unsaved-guard.js    Peringatan perubahan form yang belum disimpan
   views/
-    layouts/            app (publik), admin, guest (login), error
-    pages/, services/   Halaman situs publik
+    layouts/            public (situs), app (admin), guest (login), error
+    web/                Halaman situs publik
     admin/              Halaman CMS
-    components/         Komponen Blade (lihat bagian Konvensi kode)
-routes/web.php          Semua rute publik dan admin
+    components/         ui/, admin/, web/
+routes/                 web.php (publik), auth.php (login), admin.php (CMS)
 tests/Feature/          Tes per fitur: Admin/, Auth/, Catalog/
 ```
 
@@ -206,49 +202,39 @@ Data disimpan di tujuh tabel utama:
 
 ## Cara kerja singkat
 
-**Halaman publik.** Rute di `routes/web.php` menuju `ServiceController` atau langsung ke view. Data diambil lewat model dengan `published()` dan `ordered()`. Teks halaman (Beranda, Tentang Kami, dan seterusnya) dibaca dari `page_contents` lewat kelas `PageContents`, yang menyediakan nilai bawaan bila admin belum mengubahnya. View composer di `AppServiceProvider` mengirim daftar kategori ke navbar dan footer.
+**Halaman publik.** Rute di `routes/web.php` menuju controller di `Web/`, yang mengambil data lewat Service. Teks halaman dibaca dari `page_contents` lewat `PageContentService`, yang menyediakan nilai bawaan bila admin belum mengubahnya.
 
-**Panel admin.** Rute di bawah `/admin` dilindungi middleware `auth` dan `admin.idle`. Alurnya: Form Request memvalidasi, controller memproses, model menyimpan, lalu Observer mencatat ke `activity_logs`.
+**Panel admin.** Rute di `routes/admin.php` dilindungi middleware `auth` dan `admin.idle`. Alurnya: Form Request memvalidasi, controller memanggil Service, lalu mengalihkan lewat `RedirectHelper`.
 
-**Gambar.** Semua unggahan lewat `ImageUploader`: diperiksa, diubah ke WebP, diperkecil bila terlalu lebar, lalu disimpan di disk `public` dengan nama UUID. Path yang tersimpan di database selalu relatif. File lama dihapus dengan `release()`, yang memeriksa dulu apakah masih dipakai tabel lain.
+**Gambar.** Semua unggahan lewat `UploadHelper`: diperiksa, diubah ke WebP, diperkecil bila terlalu lebar, lalu disimpan di disk `public` dengan nama UUID. Path yang tersimpan di database selalu relatif. File lama dihapus dengan `ImageCleanupService`, yang memeriksa dulu apakah masih dipakai tabel lain.
 
-**Riwayat aktivitas.** Tambah, ubah, dan hapus Kategori dan Aktivitas Usaha dicatat otomatis oleh Observer, hanya bila ada admin yang login (seeder dan tes tidak mencatat). Urut ulang, galeri, konten halaman, profil, dan masuk/keluar dicatat manual lewat `ActivityLogger::record()`.
+**Riwayat aktivitas.** Kategori dan Aktivitas Usaha dicatat otomatis oleh trait `LogsActivity`, hanya bila ada admin yang login. Urut ulang, galeri, dan konten halaman dicatat lewat `ActivityLogService::record()`; masuk dan keluar lewat listener `RecordAdminAccess`.
 
 ## Konvensi kode
 
 - **Bahasa.** Teks yang dilihat pengguna memakai bahasa Indonesia. Nama kelas, method, dan variabel memakai bahasa Inggris. Komentar memakai bahasa Indonesia.
 - **Istilah di antarmuka admin.** Gunakan "Alamat URL", bukan "slug".
-- **Logika yang dipakai ulang** ditaruh di satu tempat, bukan disalin ke controller lain:
-  - fungsi murni tanpa efek samping di `app/Support` (`StatusFilter`, `Reorder`, `SaveRedirect`);
-  - logika yang menyentuh disk, database, atau konfigurasi di `app/Services` (`ImageUploader`).
-- **Riwayat aktivitas model** dicatat lewat Observer, bukan di controller.
+- **Aturan utama** ada di [GUIDE.md](GUIDE.md): controller tipis, query dan logika di `app/Services`, utilitas tanpa status di `app/Helpers`.
+- **Pesan sukses dan error** selalu lewat `RedirectHelper` (`success`, `failure`, `failureTo`, `afterSave`).
 - **Komponen Blade.**
-  - `<x-icon name="..."/>` untuk semua ikon. Bentuknya ada di `app/Support/Icons.php`.
-  - `<x-button>` untuk tombol situs publik, `<x-admin.button variant="primary|secondary">` untuk panel admin.
-  - `<x-form.input>`, `<x-form.textarea>`, `<x-form.select>`, `<x-form.label>`, `<x-form.error>` untuk formulir.
-  - `components/site/` untuk bagian situs publik, `components/admin/` untuk panel admin (kolom form di `admin/fields/`).
+  - `components/ui/`: elemen dasar (`button`, `input`, `textarea`, `select`, `file-upload`, `modal`, `confirm-delete`, `flash-message`, `badge`, `icon`).
+  - `components/admin/`: khusus CMS (`page-header`, `table`, `card`, dan lainnya).
+  - `components/web/`: khusus situs publik, termasuk `<x-web.button>`.
 - **Gaya Tailwind yang berulang** dijadikan utilitas di `resources/css/app.css` (`form-control`, `eyebrow`, `admin-thead`, dan lainnya). Jangan menyalin deretan kelas panjang ke banyak file. Hati-hati dengan selektor yang bergantung pada nama kelas literal (misalnya `[&_.shadow-sm]:...`), karena mengganti kelas dengan utilitas bisa membuatnya tidak lagi cocok.
 - **Dua berkas JavaScript.** Kode situs publik di `app.js`, kode admin di `admin.js`. Jangan mencampurnya, supaya pengunjung tidak mengunduh kode admin.
 - **Satu halaman, satu berkas.** Halaman panjang seperti `home` atau `dashboard` sengaja tidak dipecah. Pecah hanya bila bagian itu dipakai di lebih dari satu tempat atau punya logika sendiri.
 
 ## Panduan menambah fitur
 
-**Menu admin baru**
-1. Tambah rute di grup `admin` pada `routes/web.php`.
-2. Buat controller di `app/Http/Controllers/Admin/` dan Form Request di `app/Http/Requests/Admin/`.
-3. Buat view di `resources/views/admin/` dengan layout `<x-app-layout>`.
-4. Tambah tautan di `resources/views/layouts/navigation.blade.php` dengan `<x-admin.side-link>`.
-5. Tulis tes di `tests/Feature/Admin/`.
+**Modul admin baru.** Urutannya: migration, model, Form Request, Service, controller, route di `routes/admin.php`, lalu view (`index`, `create`, `edit`, `_form`) dengan `@extends('layouts.app')`. Tautan menu ada di `components/admin/sidebar.blade.php`. Tulis tes di `tests/Feature/Admin/`.
 
-**Model baru yang dicatat riwayatnya**
-1. Buat kelas turunan `App\Observers\LoggedModelObserver` (lihat `ServiceCategoryObserver`) yang mengisi `menu()`, `noun()`, `labels()`, dan bila perlu `details()`.
-2. Tempelkan `#[ObservedBy(NamaObserver::class)]` pada model.
+**Model baru yang dicatat riwayatnya.** Pakai `use LogsActivity;` lalu isi `activityMenu()`, `activityNoun()`, `activityFieldLabels()`, dan bila perlu `activityDetails()`.
 
-**Ikon baru.** Tambah satu entri di `app/Support/Icons.php`. Bila ikon itu boleh dipilih admin untuk kategori, daftarkan juga di `CategoryIcons::options()`.
+**Ikon baru.** Tambah satu entri di `app/Helpers/IconHelper.php`. Bila boleh dipilih admin, daftarkan juga di `CategoryIconHelper::options()`.
 
-**Gambar yang diunggah.** Pakai aturan `ImageUploader::rules()` di Form Request, lalu `$images->storeFromRequest(...)` di controller. Panggil `$images->release($pathLama)` setelah database diperbarui. Jangan menyimpan gambar dengan cara lain.
+**Gambar yang diunggah.** Pakai `UploadHelper::rules()` di Form Request dan `UploadHelper::storeOrInvalid()` di Service. Panggil `ImageCleanupService::release($pathLama)` setelah database diperbarui.
 
-**Teks halaman yang bisa diubah admin.** Tambah bidangnya di `PageContents::definitions()` (`app/Support/PageContents.php`) beserta label, nilai bawaan, dan batas karakter. Formulir editor dan validasinya mengikuti definisi itu.
+**Teks halaman yang bisa diubah admin.** Tambah bidangnya di `config/page_contents.php` beserta label, nilai bawaan, dan batas karakter. Formulir editor dan validasinya mengikuti definisi itu.
 
 ## Konfigurasi penting
 
@@ -268,7 +254,7 @@ Batas unggah gambar ada di `config/images.php`: 5 MB per foto, 10 foto per ungga
 
 ## Deploy ke server (MySQL)
 
-Di server, situs memakai MySQL 8. Cukup menjalankan `php artisan migrate`: tabel dibuat, lalu akun admin dan katalog bawaan (5 kategori dan 14 aktivitas usaha berdasarkan data KBLI perusahaan) terpasang otomatis.
+Di server, situs memakai MySQL 8. Pada pemasangan pertama jalankan `php artisan migrate --seed`: tabel dibuat, lalu akun admin dan katalog bawaan (5 kategori dan 14 aktivitas usaha) diisi.
 
 ### 1. Siapkan database MySQL
 
@@ -292,23 +278,23 @@ DB_PASSWORD=...
 
 ADMIN_NAME=Admin
 ADMIN_EMAIL=...        # email untuk login admin
-ADMIN_PASSWORD=...     # password awal; ganti lewat menu Profil setelah login
+ADMIN_PASSWORD=...     # untuk mengganti: ubah di sini, lalu php artisan db:seed --class=AdminUserSeeder
 ```
 
 `APP_DEBUG` wajib `false` di produksi, dan `APP_URL` harus sama dengan alamat situs karena URL gambar dibuat darinya. Lalu jalankan `php artisan config:clear` (jika memakai `php artisan serve`, matikan dan jalankan ulang).
 
-### 3. Migrasi
+### 3. Migrasi dan seeder
 
 ```bash
-php artisan migrate --force
+php artisan migrate --seed --force
 ```
 
-Selain membuat tabel, migrasi `seed_initial_site_data` mengisi:
+Pada pemasangan pertama, seeder mengisi:
 
-- akun admin dari `ADMIN_*` (jika `ADMIN_EMAIL` atau `ADMIN_PASSWORD` kosong, migrasi berhenti dengan pesan yang jelas; isi lalu jalankan lagi),
+- akun admin dari `ADMIN_*` (jika `ADMIN_EMAIL` atau `ADMIN_PASSWORD` kosong, akun tidak dibuat; isi lalu jalankan `php artisan db:seed --class=AdminUserSeeder`),
 - kategori dan aktivitas usaha bawaan.
 
-Hanya mengisi yang masih kosong: database yang sudah punya akun atau kategori tidak ditimpa, dan menjalankannya ulang tidak membuat data ganda. Konten halaman (Beranda, Tentang Kami, dan seterusnya) tidak perlu diisi; teks bawaannya tampil sampai admin mengubahnya.
+Pada pembaruan berikutnya cukup `php artisan migrate --force`, tanpa `--seed`. Konten halaman (Beranda, Tentang Kami, dan seterusnya) tidak perlu diisi; teks bawaannya tampil sampai admin mengubahnya.
 
 ### 4. Aset dan berkas unggahan
 
@@ -322,7 +308,7 @@ Foto yang diunggah admin tersimpan sebagai file (bukan di database). Bila ada ya
 
 ### Data di SQLite tidak ikut pindah
 
-Migrasi hanya memindahkan **struktur** dan data awal. Perubahan yang sudah dibuat admin di SQLite lokal (teks halaman, kategori baru, riwayat, dan sebagainya) tidak otomatis ada di MySQL. Jika perlu dibawa, ekspor dan impor datanya secara terpisah sebelum deploy.
+Migrasi hanya membuat **struktur**, dan seeder hanya mengisi data awal. Perubahan yang sudah dibuat admin di SQLite lokal (teks halaman, kategori baru, riwayat, dan sebagainya) tidak otomatis ada di MySQL. Jika perlu dibawa, ekspor dan impor datanya secara terpisah sebelum deploy.
 
 ### Kembali ke SQLite
 

@@ -6,7 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\PageContent;
 use App\Models\PageContentDefault;
 use App\Models\User;
-use App\Support\PageContents;
+use App\Services\PageContentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -28,7 +28,7 @@ class PageDefaultsTest extends TestCase
     private function texts(array $overrides = []): array
     {
         $texts = [];
-        foreach (PageContents::fields('about') as $key => $field) {
+        foreach (app(PageContentService::class)->fields('about') as $key => $field) {
             if (($field['type'] ?? 'text') !== 'image') {
                 $texts[$key] = $field['default'];
             }
@@ -78,7 +78,7 @@ class PageDefaultsTest extends TestCase
         $this->actingAs(User::first());
         $this->get('/admin/pages/about')->assertSee('ditetapkan oleh admin')->assertSee('Pakai default bawaan sistem');
 
-        $log = ActivityLog::where('menu', 'Konten Halaman')->latest('id')->first();
+        $log = ActivityLog::where('subject_type', PageContent::class)->latest('id')->first();
         $this->assertSame(['default', 'Konten Halaman'], [$log->action, $log->menu]);
         $this->assertStringContainsString('sebagai setelan default baru', $log->detail);
     }
@@ -132,7 +132,7 @@ class PageDefaultsTest extends TestCase
         // Mengembalikan ke teks bawaan sistem kini dianggap perubahan dari default kustom.
         $defaults = $this->texts();
         $this->put('/admin/pages/about', $defaults);
-        $this->assertSame('Tentang Kami', PageContents::for('about')->get('hero_label'));
+        $this->assertSame('Tentang Kami', app(PageContentService::class)->resolve('about')->get('hero_label'));
         $this->assertSame(1, PageContent::where('key', 'hero_label')->count());
     }
 
@@ -168,7 +168,7 @@ class PageDefaultsTest extends TestCase
         $this->delete('/admin/pages/about/default')->assertSessionHas('success');
         $this->assertSame(1, ActivityLog::where('action', 'default')->count());
         // Menghapus default kustom juga dicatat sebagai "Reset default" (satu aksi untuk semua reset).
-        $revert = ActivityLog::where('menu', 'Konten Halaman')->where('action', 'reset')->where('detail', 'like', 'Menghapus setelan default%')->first();
+        $revert = ActivityLog::where('subject_type', PageContent::class)->where('action', 'reset')->whereNotNull('changes->cleared')->first();
         $this->assertStringContainsString('(kembali ke default bawaan sistem)', $revert->detail);
         $this->assertSame('Reset default', $revert->actionLabel());
         $this->assertSame(0, ActivityLog::where('action', 'default_revert')->count());
@@ -210,11 +210,11 @@ class PageDefaultsTest extends TestCase
         // Pesan menyebut seluruh konten halaman yang dikelola di website publik.
         $this->assertGreaterThanOrEqual(3, substr_count(strtolower($html), 'seluruh konten halaman tentang kami') + substr_count($html, 'Seluruh teks, judul, daftar, dan foto halaman Tentang Kami'));
 
-        $js = file_get_contents(resource_path('js/admin.js'));
-        $this->assertStringContainsString("form.dataset.confirmSecondTitle", $js);
+        $js = file_get_contents(resource_path('js/confirm.js'));
+        $this->assertStringContainsString('form.dataset.confirmSecondTitle', $js);
         $this->assertStringContainsString("step: 'Konfirmasi 2 dari 2'", $js);
         $this->assertStringContainsString('Konfirmasi 1 dari 2', $js);
-        $this->assertStringContainsString('$store.confirm.step', file_get_contents(resource_path('views/components/admin/confirm-dialog.blade.php')));
+        $this->assertStringContainsString('$store.confirm.step', file_get_contents(resource_path('views/components/ui/confirm-dialog.blade.php')));
 
         // Halaman biasa (hapus kategori, simpan form) tetap satu konfirmasi.
         $this->get('/admin/categories')->assertDontSee('data-confirm-second-title', false);
@@ -246,11 +246,11 @@ class PageDefaultsTest extends TestCase
 
     public function test_first_confirmation_shows_a_caution_box_wired_in_script_and_dialog(): void
     {
-        $js = file_get_contents(resource_path('js/admin.js'));
+        $js = file_get_contents(resource_path('js/confirm.js'));
         $this->assertStringContainsString('caution: form.dataset.confirmCaution', $js);
         $this->assertStringContainsString("this.caution = caution ?? '';", $js);
 
-        $dialog = file_get_contents(resource_path('views/components/admin/confirm-dialog.blade.php'));
+        $dialog = file_get_contents(resource_path('views/components/ui/confirm-dialog.blade.php'));
         $this->assertStringContainsString('$store.confirm.caution', $dialog);
         $this->assertStringContainsString('Perhatian:', $dialog);
 

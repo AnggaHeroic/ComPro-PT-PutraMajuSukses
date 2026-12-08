@@ -51,10 +51,8 @@ class UnsavedGuardTest extends TestCase
         }
     }
 
-    public function test_the_profile_forms_and_the_gallery_forms_are_guarded(): void
+    public function test_the_gallery_forms_are_guarded(): void
     {
-        $this->assertSame(2, $this->guarded($this->get('/admin/profil')->assertOk()->getContent()));
-
         ActivityImage::create(['business_activity_id' => $this->activity->id, 'image_path' => 'galleries/x.webp', 'sort_order' => 1]);
         ActivityImage::create(['business_activity_id' => $this->activity->id, 'image_path' => 'galleries/y.webp', 'sort_order' => 2]);
 
@@ -104,9 +102,9 @@ class UnsavedGuardTest extends TestCase
         $this->assertStringContainsString('Keluar tanpa menyimpan', $guard);
         $this->assertStringContainsString("'beforeunload'", $guard);
         $this->assertStringContainsString("'admin:allow-leave'", $guard);
-        $this->assertSame(3, substr_count($app, "dispatchEvent(new Event('admin:allow-leave'))"));
+        $this->assertSame(3, substr_count(file_get_contents(resource_path('js/idle-guard.js')), "dispatchEvent(new Event('admin:allow-leave'))"));
 
         // Pemasangan setelah pendengar konfirmasi simpan, agar hanya pengiriman yang dilanjutkan yang dianggap "menyimpan".
-        $this->assertTrue(strpos($app, "'submit',\n") < strpos($app, 'setupUnsavedGuard(Alpine)') || strpos($app, "'submit',\r\n") < strpos($app, 'setupUnsavedGuard(Alpine)'));
+        $this->assertTrue(strpos($app, 'setupConfirm(Alpine)') < strpos($app, 'setupUnsavedGuard(Alpine)'));
     }
 }

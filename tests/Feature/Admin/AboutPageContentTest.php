@@ -4,7 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\PageContent;
 use App\Models\User;
-use App\Support\PageContents;
+use App\Services\PageContentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -26,7 +26,7 @@ class AboutPageContentTest extends TestCase
     private function texts(array $overrides = []): array
     {
         $texts = [];
-        foreach (PageContents::fields('about') as $key => $field) {
+        foreach (app(PageContentService::class)->fields('about') as $key => $field) {
             if (($field['type'] ?? 'text') !== 'image') {
                 $texts[$key] = $field['default'];
             }
@@ -56,9 +56,9 @@ class AboutPageContentTest extends TestCase
     public function test_text_changes_appear_on_the_about_page(): void
     {
         $this->put('/admin/pages/about', $this->texts([
-            'hero_title' => "Mengenal
+            'hero_title' => 'Mengenal
 *CV. Maju Jaya*
-lebih dekat.",
+lebih dekat.',
             'facts_items' => [['title' => 'Established', 'text' => '2015'], ['title' => 'Headquarters', 'text' => 'Denpasar, Bali, Indonesia']],
             'mission_items' => ['Misi pertama.', 'Misi kedua yang baru.'],
         ]))->assertSessionHasNoErrors();
@@ -132,9 +132,9 @@ lebih dekat.",
 
     public function test_reset_removes_texts_and_uploaded_images(): void
     {
-        $this->put('/admin/pages/about', $this->texts(['hero_title' => "Mengenal
+        $this->put('/admin/pages/about', $this->texts(['hero_title' => 'Mengenal
 *CV. Maju Jaya*
-lebih dekat."]) + [
+lebih dekat.']) + [
             'image_profile_image' => UploadedFile::fake()->image('p.jpg'),
         ]);
         $path = PageContent::where('key', 'profile_image')->value('value');
@@ -153,9 +153,9 @@ lebih dekat."]) + [
         $before = $normalize($this->get('/tentang-kami')->getContent());
 
         $this->actingAs(User::first());
-        $this->put('/admin/pages/about', $this->texts(['hero_title' => "Mengenal
+        $this->put('/admin/pages/about', $this->texts(['hero_title' => 'Mengenal
 *CV. Maju Jaya*
-lebih dekat.", 'cta_button' => 'Lihat Semua']));
+lebih dekat.', 'cta_button' => 'Lihat Semua']));
 
         auth()->logout();
         $after = $normalize($this->get('/tentang-kami')->getContent());
@@ -186,7 +186,7 @@ lebih dekat.", 'cta_button' => 'Lihat Semua']));
     public function test_blank_mission_rows_are_dropped_and_limits_are_enforced(): void
     {
         $this->put('/admin/pages/about', $this->texts(['mission_items' => ['Satu', '', '   ', 'Dua']]))->assertSessionHasNoErrors();
-        $this->assertSame(['Satu', 'Dua'], PageContents::for('about')->list('mission_items'));
+        $this->assertSame(['Satu', 'Dua'], app(PageContentService::class)->resolve('about')->list('mission_items'));
 
         $this->put('/admin/pages/about', $this->texts(['mission_items' => ['', ' ']]))
             ->assertSessionHasErrors('content.mission_items');
@@ -198,7 +198,7 @@ lebih dekat.", 'cta_button' => 'Lihat Semua']));
             ->assertSessionHasErrors('content.mission_items.0');
 
         // Setelah gagal validasi, daftar tersimpan tidak berubah.
-        $this->assertSame(['Satu', 'Dua'], PageContents::for('about')->list('mission_items'));
+        $this->assertSame(['Satu', 'Dua'], app(PageContentService::class)->resolve('about')->list('mission_items'));
     }
 
     public function test_default_missions_are_not_stored_and_the_form_lists_them(): void
@@ -257,7 +257,7 @@ lebih dekat.", 'cta_button' => 'Lihat Semua']));
             ['title' => 'Satu', 'text' => 'Uraian'],
             ['title' => '', 'text' => ''],
         ]]))->assertSessionHasNoErrors();
-        $this->assertCount(1, PageContents::for('about')->cards('objective_items'));
+        $this->assertCount(1, app(PageContentService::class)->resolve('about')->cards('objective_items'));
 
         $this->put('/admin/pages/about', $this->texts(['objective_items' => [['title' => 'Tanpa uraian', 'text' => '']]]))
             ->assertSessionHasErrors('content.objective_items.0.text');
@@ -271,7 +271,7 @@ lebih dekat.", 'cta_button' => 'Lihat Semua']));
         $this->put('/admin/pages/about', $this->texts(['objective_items' => array_fill(0, 13, ['title' => 't', 'text' => 'x'])]))
             ->assertSessionHasErrors('content.objective_items');
 
-        $this->assertSame('Satu', PageContents::for('about')->cards('objective_items')[0]['title']);
+        $this->assertSame('Satu', app(PageContentService::class)->resolve('about')->cards('objective_items')[0]['title']);
     }
 
     public function test_default_objectives_are_not_stored_escaped_output_and_form_lists_them(): void
@@ -382,23 +382,6 @@ lebih dekat.", 'cta_button' => 'Lihat Semua']));
 
         // Baris kosong total dibuang; yang sama dengan bawaan tidak disimpan.
         $this->put('/admin/pages/about', $this->texts(['facts_items' => [['title' => 'A', 'text' => 'B'], ['title' => '', 'text' => '']]]))->assertSessionHasNoErrors();
-        $this->assertCount(1, PageContents::for('about')->cards('facts_items'));
-    }
-
-    public function test_old_separate_facts_rows_are_moved_into_the_list_by_the_migration(): void
-    {
-        PageContent::insert([
-            ['page' => 'about', 'key' => 'facts_1_value', 'value' => '2015', 'created_at' => now(), 'updated_at' => now()],
-            ['page' => 'about', 'key' => 'facts_2_label', 'value' => 'Kantor Pusat', 'created_at' => now(), 'updated_at' => now()],
-        ]);
-
-        (require database_path('migrations/2026_10_22_000000_move_about_facts_into_a_list.php'))->up();
-
-        $this->assertSame(0, PageContent::where('key', 'like', 'facts\_%\_%')->count());
-        $items = PageContents::for('about')->cards('facts_items');
-        $this->assertCount(4, $items);
-        $this->assertSame(['title' => 'Established', 'text' => '2015'], $items[0]);
-        $this->assertSame(['title' => 'Kantor Pusat', 'text' => 'Denpasar, Bali, Indonesia'], $items[1]);
-        $this->assertSame('Business Scope', $items[3]['title']);
+        $this->assertCount(1, app(PageContentService::class)->resolve('about')->cards('facts_items'));
     }
 }

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Support\ErrorLayout;
+use App\Helpers\ErrorLayoutHelper;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -59,7 +59,7 @@ class ErrorPagesTest extends TestCase
 
     public function test_error_pages_keep_the_main_layout_with_navbar_and_footer(): void
     {
-        $this->assertSame('layouts.app', ErrorLayout::name());
+        $this->assertSame('layouts.public', ErrorLayoutHelper::name());
 
         $html = $this->get('/uji-error-500')->getContent();
         $this->assertStringContainsString('<footer', $html);
@@ -70,7 +70,7 @@ class ErrorPagesTest extends TestCase
         Schema::drop('page_contents');
         Schema::drop('page_content_defaults');
 
-        $this->assertSame('layouts.error', ErrorLayout::name());
+        $this->assertSame('layouts.error', ErrorLayoutHelper::name());
 
         $this->get('/uji-error-500')
             ->assertStatus(500)

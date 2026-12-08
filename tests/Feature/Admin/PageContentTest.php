@@ -4,7 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\PageContent;
 use App\Models\User;
-use App\Support\PageContents;
+use App\Services\PageContentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -15,7 +15,7 @@ class PageContentTest extends TestCase
     /** @return array<string, string> */
     private function defaults(): array
     {
-        return array_map(fn ($field) => $field['default'], PageContents::fields('home'));
+        return array_map(fn ($field) => $field['default'], app(PageContentService::class)->fields('home'));
     }
 
     public function test_guests_cannot_open_or_change_page_content(): void

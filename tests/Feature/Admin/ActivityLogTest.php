@@ -5,13 +5,16 @@ namespace Tests\Feature\Admin;
 use App\Models\ActivityImage;
 use App\Models\ActivityLog;
 use App\Models\BusinessActivity;
+use App\Models\PageContent;
 use App\Models\ServiceCategory;
 use App\Models\User;
-use App\Support\ActivityLogger;
-use App\Support\PageContents;
+use App\Services\ActivityLogService;
+use App\Services\PageContentService;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -89,7 +92,6 @@ class ActivityLogTest extends TestCase
 
         $this->put("/admin/activities/{$activity->id}", [
             'service_category_id' => $category->id, 'name' => 'Akt Y2', 'slug' => $activity->slug, 'is_published' => 1,
-            'kbli_code' => '12345',
         ]);
         $log = $this->last();
         $this->assertSame(['updated', 'Aktivitas Usaha'], [$log->action, $log->menu]);
@@ -112,7 +114,7 @@ class ActivityLogTest extends TestCase
         $this->assertSame(['deleted', 'Galeri'], [$this->last()->action, $this->last()->menu]);
 
         $second = BusinessActivity::factory()->for($category, 'category')->create();
-        $this->putJson('/admin/activities/reorder', ['category' => $category->id, 'order' => [$second->id, $activity->id]])->assertOk();
+        $this->putJson('/admin/activities/reorder', ['orders' => [$category->id => [$second->id, $activity->id]]])->assertRedirect();
         $log = $this->last();
         $this->assertSame(['reordered', 'Aktivitas Usaha'], [$log->action, $log->menu]);
         $this->assertStringContainsString('"Kat X"', $log->detail);
@@ -126,7 +128,7 @@ class ActivityLogTest extends TestCase
     public function test_page_content_changes_name_the_sections_and_reset_is_logged(): void
     {
         $texts = [];
-        foreach (PageContents::fields('about') as $key => $field) {
+        foreach (app(PageContentService::class)->fields('about') as $key => $field) {
             if (($field['type'] ?? 'text') !== 'image') {
                 $texts[$key] = $field['default'];
             }
@@ -134,7 +136,7 @@ class ActivityLogTest extends TestCase
 
         // Tidak ada yang berubah: tidak dicatat.
         $this->put('/admin/pages/about', ['content' => $texts]);
-        $this->assertSame(0, ActivityLog::where('menu', 'Konten Halaman')->count());
+        $this->assertSame(0, ActivityLog::where('subject_type', PageContent::class)->count());
 
         $this->put('/admin/pages/about', ['content' => array_merge($texts, ['cta_button' => 'Lihat Semua', 'hero_label' => 'Profil'])]);
         $log = $this->last();
@@ -147,36 +149,25 @@ class ActivityLogTest extends TestCase
         $this->assertStringContainsString('Mengembalikan seluruh konten halaman Tentang Kami ke setelan default bawaan sistem', $log->detail);
     }
 
-    public function test_profile_password_login_and_logout_are_logged(): void
+    public function test_login_and_logout_are_logged(): void
     {
-        $this->patch('/admin/profil', ['name' => 'Nama Baru', 'email' => $this->admin->email]);
-        $this->assertStringContainsString('(yang diubah: Nama)', $this->last()->detail);
-        $this->assertSame('Profil', $this->last()->menu);
-        $this->assertSame('profile', $this->last()->action);
-        $this->assertSame('Ubah profil', $this->last()->actionLabel());
-
-        $this->put('/password', ['current_password' => 'password', 'password' => 'password-baru-123', 'password_confirmation' => 'password-baru-123']);
-        $log = $this->last();
-        $this->assertSame(['password', 'Profil', 'Mengganti password akun'], [$log->action, $log->menu, $log->detail]);
-        $this->assertSame('Ganti password', $log->actionLabel());
-
         auth()->logout();
-        $this->post('/login', ['email' => $this->admin->email, 'password' => 'password-baru-123']);
+        $this->post('/login', ['email' => $this->admin->email, 'password' => 'password']);
         $log = $this->last();
         $this->assertSame(['login', 'Akun'], [$log->action, $log->menu]);
 
         $this->post('/logout');
         $log = $this->last();
         $this->assertSame(['logout', 'Akun'], [$log->action, $log->menu]);
-        $this->assertSame('Nama Baru', $log->user_name);
+        $this->assertSame($this->admin->name, $log->user_name);
     }
 
     public function test_log_page_shows_entries_newest_first_with_date_time_and_filters(): void
     {
         Carbon::setTestNow('2026-10-21 14:35:08');
-        ActivityLogger::record('created', 'Kategori', 'Entri pertama');
+        $this->entry('created', 'Kategori', 'Entri pertama');
         Carbon::setTestNow('2026-10-21 15:00:00');
-        ActivityLogger::record('deleted', 'Galeri', 'Entri kedua');
+        $this->entry('deleted', 'Galeri', 'Entri kedua');
         Carbon::setTestNow();
 
         $this->get('/admin/activity-log')
@@ -204,23 +195,23 @@ class ActivityLogTest extends TestCase
         $this->get('/admin/activity-log?jenis=akses')->assertSee('Belum ada catatan akses akun');
 
         for ($i = 1; $i <= 30; $i++) {
-            ActivityLogger::record('updated', 'Profil', "Catatan nomor {$i}");
+            $this->entry('updated', 'Kategori', "Catatan nomor {$i}");
         }
 
-        $this->get('/admin/activity-log')->assertSee('Catatan nomor 30')->assertDontSee('Catatan nomor 1<')->assertSee('30 catatan');
+        $this->get('/admin/activity-log')->assertSee('Catatan nomor 30')->assertDontSee('Catatan nomor 1&quot;', false)->assertSee('30 catatan');
         $this->get('/admin/activity-log?page=2')->assertSee('Catatan nomor 5')->assertDontSee('Catatan nomor 30');
     }
 
     public function test_history_survives_a_deleted_account_and_long_details_are_trimmed(): void
     {
-        ActivityLogger::record('updated', 'Profil', str_repeat('a', 900));
-        $this->assertSame(500, mb_strlen(ActivityLog::first()->detail));
+        $this->entry('updated', 'Kategori', str_repeat('a', 900));
+        $this->assertSame(255, mb_strlen(ActivityLog::first()->subject_label));
 
         $other = User::factory()->create(['name' => 'Admin Lama']);
-        ActivityLogger::record('created', 'Kategori', 'Dibuat oleh admin lama', $other);
+        $this->entry('created', 'Kategori', 'Dibuat oleh admin lama', $other);
         $other->delete();
 
-        $log = ActivityLog::where('detail', 'Dibuat oleh admin lama')->first();
+        $log = ActivityLog::where('subject_label', 'Dibuat oleh admin lama')->first();
         $this->assertNull($log->user_id);
         $this->assertSame('Admin Lama', $log->user_name);
         $this->get('/admin/activity-log')->assertSee('Admin Lama');
@@ -228,7 +219,7 @@ class ActivityLogTest extends TestCase
 
     public function test_a_failing_log_never_breaks_the_real_action(): void
     {
-        \Illuminate\Support\Facades\Schema::drop('activity_logs');
+        Schema::drop('activity_logs');
 
         $this->post('/admin/categories', ['name' => 'Tetap Tersimpan', 'description' => 'x', 'is_published' => 1])->assertRedirect();
 
@@ -238,7 +229,7 @@ class ActivityLogTest extends TestCase
     public function test_actions_show_a_small_icon_and_details_are_centered(): void
     {
         foreach (array_keys(ActivityLog::actions()) as $action) {
-            ActivityLogger::record($action, 'Profil', "Uji {$action}");
+            $this->entry($action, 'Kategori', "Uji {$action}");
         }
 
         $html = $this->get('/admin/activity-log?jenis=semua')->assertOk()->getContent();
@@ -248,15 +239,15 @@ class ActivityLogTest extends TestCase
             $this->assertStringContainsString($label, $html);
         }
 
-        // Keterangan rata tengah, dan ganti password punya aksinya sendiri (juga di filter).
+        // Keterangan rata tengah, dan tiap aksi bisa disaring sendiri.
         $this->assertStringContainsString('class="min-w-64 px-4 py-3 text-center text-gray-700"', $html);
-        $this->get('/admin/activity-log?action=password')->assertSee('Uji password')->assertDontSee('Uji login');
-        $this->assertStringContainsString('<option value="password"', $html);
+        $this->get('/admin/activity-log?action=timeout')->assertSee('Uji timeout')->assertDontSee('Uji login');
+        $this->assertStringContainsString('<option value="timeout"', $html);
     }
 
     private function logAt(string $datetime, string $detail): void
     {
-        $log = ActivityLog::create(['user_id' => $this->admin->id, 'user_name' => 'Admin Uji', 'action' => 'updated', 'menu' => 'Profil', 'detail' => $detail]);
+        $log = ActivityLog::create(['user_id' => $this->admin->id, 'user_name' => 'Admin Uji', 'action' => 'updated', 'subject_type' => BusinessActivity::class, 'subject_id' => 0, 'subject_label' => $detail]);
         $log->forceFill(['created_at' => $datetime])->save();
     }
 
@@ -291,7 +282,7 @@ class ActivityLogTest extends TestCase
     public function test_date_filter_combines_with_other_filters_and_shows_presets(): void
     {
         $today = now()->timezone(config('app.timezone'));
-        ActivityLogger::record('created', 'Kategori', 'Catatan hari ini');
+        $this->entry('created', 'Kategori', 'Catatan hari ini');
         $this->logAt($today->copy()->subDays(3)->format('Y-m-d').' 10:00:00', 'Catatan tiga hari lalu');
         $this->logAt($today->copy()->subDays(20)->format('Y-m-d').' 10:00:00', 'Catatan dua puluh hari lalu');
 
@@ -332,7 +323,7 @@ class ActivityLogTest extends TestCase
 
     public function test_date_filter_is_a_single_icon_button_with_a_panel_and_shows_the_active_range(): void
     {
-        ActivityLogger::record('updated', 'Profil', 'Uji tombol tanggal');
+        $this->entry('updated', 'Kategori', 'Uji tombol tanggal');
 
         $html = $this->get('/admin/activity-log')->assertOk()->getContent();
 
@@ -406,94 +397,6 @@ class ActivityLogTest extends TestCase
         $this->get('/admin/activity-log?q=halaman 7')->assertDontSee('Navigasi halaman');
     }
 
-    public function test_old_style_details_are_rewritten_by_the_migration_and_unknown_ones_are_left_alone(): void
-    {
-        $old = [
-            ['Kategori', '"A" ditambahkan (Draft)', 'Menambahkan kategori "A" dengan status Draft'],
-            ['Kategori', '"A" — mengubah: Nama, Status', 'Mengubah kategori "A" (yang diubah: Nama, Status)'],
-            ['Kategori', '"A" dihapus', 'Menghapus kategori "A"'],
-            ['Kategori', 'Urutan kategori diubah', 'Mengubah urutan kategori'],
-            ['Aktivitas Usaha', '"B" ditambahkan pada kategori "A" (Terbit)', 'Menambahkan aktivitas "B" pada kategori "A" dengan status Terbit'],
-            ['Aktivitas Usaha', '"B" dihapus dari kategori "A"', 'Menghapus aktivitas "B" dari kategori "A"'],
-            ['Galeri', '3 foto ditambahkan ke "B"', 'Menambahkan 3 foto ke galeri aktivitas "B"'],
-            ['Galeri', '1 foto dihapus dari "B"', 'Menghapus 1 foto dari galeri aktivitas "B"'],
-            ['Konten Halaman', 'Tentang Kami — mengubah bagian: Bagian utama, CTA', 'Mengubah konten halaman Tentang Kami (bagian yang diubah: Bagian utama, CTA)'],
-            ['Konten Halaman', 'Beranda — seluruh konten dikembalikan ke setelan default (default yang ditetapkan admin)', 'Mengembalikan seluruh konten halaman Beranda ke setelan default yang ditetapkan admin'],
-            ['Profil', 'Informasi profil — mengubah: Nama', 'Mengubah informasi profil (yang diubah: Nama)'],
-            ['Profil', 'Kata sandi diubah', 'Mengganti password akun'],
-            ['Kategori', 'Catatan bebas yang tidak dikenal', 'Catatan bebas yang tidak dikenal'],
-        ];
-
-        $ids = [];
-        foreach ($old as [$menu, $detail]) {
-            $ids[] = ActivityLog::create(['user_id' => null, 'user_name' => 'A', 'action' => 'updated', 'menu' => $menu, 'detail' => $detail])->id;
-        }
-
-        $migration = require database_path('migrations/2026_10_22_100000_reword_activity_log_details.php');
-        $migration->up();
-        $migration->up();
-
-        foreach ($old as $index => [, , $expected]) {
-            $this->assertSame($expected, ActivityLog::find($ids[$index])->detail);
-        }
-    }
-
-    public function test_added_entries_are_tidied_by_the_migration_so_the_extra_info_sits_in_parentheses(): void
-    {
-        $rows = [
-            ['Kategori', 'Menambahkan kategori "A" dengan status Draft', 'Menambahkan kategori "A" (status: Draft)'],
-            ['Kategori', 'Menambahkan kategori "A (bekas)" dengan status Terbit', 'Menambahkan kategori "A (bekas)" (status: Terbit)'],
-            ['Aktivitas Usaha', 'Menambahkan aktivitas "B" pada kategori "A" dengan status Terbit', 'Menambahkan aktivitas "B" (kategori: A, status: Terbit)'],
-            ['Galeri', 'Menambahkan 3 foto ke galeri aktivitas "B"', 'Menambahkan foto ke galeri aktivitas "B" (3 foto)'],
-            // Yang bukan "tambah" atau polanya tidak dikenal dibiarkan.
-            ['Kategori', 'Menghapus kategori "A"', 'Menghapus kategori "A"'],
-            ['Kategori', 'Catatan bebas', 'Catatan bebas'],
-        ];
-
-        $ids = [];
-        foreach ($rows as [$menu, $detail]) {
-            $action = str_starts_with($detail, 'Menambahkan') ? 'created' : 'deleted';
-            $ids[] = ActivityLog::create(['user_name' => 'A', 'action' => $action, 'menu' => $menu, 'detail' => $detail])->id;
-        }
-
-        $migration = require database_path('migrations/2026_10_28_000000_tidy_added_activity_log_details.php');
-        $migration->up();
-        $migration->up();
-
-        foreach ($rows as $index => [, , $expected]) {
-            $this->assertSame($expected, ActivityLog::find($ids[$index])->detail);
-        }
-
-        $this->assertSame(['Menambahkan aktivitas "B"', '(kategori: A, status: Terbit)'], ActivityLog::find($ids[2])->detailLines());
-    }
-
-    public function test_deleted_entries_are_tidied_by_the_migration_the_same_way(): void
-    {
-        $rows = [
-            ['Aktivitas Usaha', 'deleted', 'Menghapus aktivitas "B" dari kategori "A"', 'Menghapus aktivitas "B" (kategori: A)'],
-            ['Aktivitas Usaha', 'deleted', 'Menghapus aktivitas "B (lama)" dari kategori "A (bekas)"', 'Menghapus aktivitas "B (lama)" (kategori: A (bekas))'],
-            ['Galeri', 'deleted', 'Menghapus 1 foto dari galeri aktivitas "B"', 'Menghapus foto dari galeri aktivitas "B" (1 foto)'],
-            // Kategori hanya satu baris; yang bukan "hapus" atau tak dikenal dibiarkan.
-            ['Kategori', 'deleted', 'Menghapus kategori "A"', 'Menghapus kategori "A"'],
-            ['Aktivitas Usaha', 'created', 'Menghapus aktivitas "B" dari kategori "A"', 'Menghapus aktivitas "B" dari kategori "A"'],
-        ];
-
-        $ids = [];
-        foreach ($rows as [$menu, $action, $detail]) {
-            $ids[] = ActivityLog::create(['user_name' => 'A', 'action' => $action, 'menu' => $menu, 'detail' => $detail])->id;
-        }
-
-        $migration = require database_path('migrations/2026_10_28_100000_tidy_deleted_activity_log_details.php');
-        $migration->up();
-        $migration->up();
-
-        foreach ($rows as $index => [, , , $expected]) {
-            $this->assertSame($expected, ActivityLog::find($ids[$index])->detail);
-        }
-
-        $this->assertSame(['Menghapus aktivitas "B"', '(kategori: A)'], ActivityLog::find($ids[0])->detailLines());
-    }
-
     public function test_details_split_into_the_sentence_and_the_parenthesis_note_for_display(): void
     {
         $cases = [
@@ -511,16 +414,16 @@ class ActivityLogTest extends TestCase
         ];
 
         foreach ($cases as [$detail, $expected]) {
-            $this->assertSame($expected, (new ActivityLog(['detail' => $detail]))->detailLines(), $detail);
+            $this->assertSame($expected, $this->logWithDetail($detail)->detailLines(), $detail);
         }
-        $this->assertSame(['', null], (new ActivityLog)->detailLines());
+        $this->assertSame(['', null], $this->logWithDetail('')->detailLines());
     }
 
     public function test_the_log_page_shows_the_note_on_its_own_second_line_and_keeps_the_stored_text(): void
     {
         $log = ActivityLog::create([
-            'user_name' => 'Admin', 'action' => 'updated', 'menu' => 'Kategori',
-            'detail' => 'Mengubah kategori "Kat X" (yang diubah: Nama)',
+            'user_name' => 'Admin', 'action' => 'updated', 'subject_type' => ServiceCategory::class,
+            'subject_id' => 1, 'subject_label' => 'Kat X', 'changes' => ['fields' => ['Nama']],
         ]);
 
         $html = $this->get('/admin/activity-log')->assertOk()->getContent();
@@ -529,8 +432,25 @@ class ActivityLogTest extends TestCase
         $this->assertSame('Mengubah kategori "Kat X" (yang diubah: Nama)', $log->fresh()->detail);
 
         // Kalimat tanpa keterangan tambahan hanya satu baris.
-        ActivityLog::create(['user_name' => 'Admin', 'action' => 'created', 'menu' => 'Kategori', 'detail' => 'Menghapus kategori "Baru"']);
+        ActivityLog::create(['user_name' => 'Admin', 'action' => 'deleted', 'subject_type' => ServiceCategory::class, 'subject_id' => 2, 'subject_label' => 'Baru']);
         $html = $this->get('/admin/activity-log')->getContent();
         $this->assertMatchesRegularExpression('#<p>Menghapus kategori &quot;Baru&quot;</p>\s*</td>#', $html);
+    }
+
+    private function entry(string $action, string $menu, string $label, ?User $user = null): void
+    {
+        app(ActivityLogService::class)->record($action, ActivityLog::SUBJECTS[$menu], 0, $label, user: $user);
+    }
+
+    /** Memberi kalimat sembarang agar pemecahan baris bisa diuji terpisah dari penyusunan kalimat. */
+    private function logWithDetail(string $detail): ActivityLog
+    {
+        return (new class extends ActivityLog
+        {
+            protected function detail(): Attribute
+            {
+                return Attribute::get(fn ($value, array $attributes) => $attributes['detail'] ?? '');
+            }
+        })->setRawAttributes(['detail' => $detail]);
     }
 }

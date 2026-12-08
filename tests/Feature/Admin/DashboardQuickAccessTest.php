@@ -3,8 +3,9 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\ActivityLog;
+use App\Models\BusinessActivity;
+use App\Models\ServiceCategory;
 use App\Models\User;
-use App\Support\PageContents;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -44,7 +45,7 @@ class DashboardQuickAccessTest extends TestCase
     {
         $response = $this->get('/admin')->assertOk();
 
-        foreach (PageContents::definitions() as $key => $page) {
+        foreach (config('page_contents') as $key => $page) {
             $response->assertSee('href="'.route('admin.pages.edit', $key).'"', false)
                 ->assertSee($page['label'])
                 ->assertSee(count($page['sections']).' bagian dapat diubah');
@@ -80,13 +81,12 @@ class DashboardQuickAccessTest extends TestCase
     {
         for ($i = 1; $i <= 7; $i++) {
             ActivityLog::forceCreate([
-                'user_name' => 'Admin Uji', 'action' => 'updated', 'menu' => 'Kategori',
-                'detail' => "Perubahan nomor {$i}", 'created_at' => now()->subMinutes(60 - $i),
+                'user_name' => 'Admin Uji', 'action' => 'updated', 'subject_type' => ServiceCategory::class,
+                'subject_id' => $i, 'subject_label' => "Perubahan nomor {$i}", 'created_at' => now()->subMinutes(60 - $i),
             ]);
         }
-        // Masuk, keluar, dan ganti password bukan perubahan konten.
-        ActivityLog::forceCreate(['user_name' => 'Admin Uji', 'action' => 'login', 'menu' => 'Akun', 'detail' => 'Masuk ke dashboard', 'created_at' => now()]);
-        ActivityLog::forceCreate(['user_name' => 'Admin Uji', 'action' => 'password', 'menu' => 'Profil', 'detail' => 'Mengganti password akun', 'created_at' => now()]);
+        // Masuk dan keluar bukan perubahan konten.
+        ActivityLog::forceCreate(['user_name' => 'Admin Uji', 'action' => 'login', 'subject_type' => User::class, 'subject_id' => 1, 'created_at' => now()]);
 
         $html = $this->get('/admin')->assertOk()->getContent();
         $panel = substr($html, strpos($html, 'id="recent-title"'));
@@ -95,17 +95,16 @@ class DashboardQuickAccessTest extends TestCase
         // Terbaru di atas; dua yang paling lama tidak tampil.
         $this->assertTrue(strpos($panel, 'Perubahan nomor 7') < strpos($panel, 'Perubahan nomor 3'));
         $this->assertStringNotContainsString('Perubahan nomor 2', $panel);
-        $this->assertStringNotContainsString('Perubahan nomor 1<', $panel);
+        $this->assertStringNotContainsString('Perubahan nomor 1&quot;', $panel);
         $this->assertStringNotContainsString('Masuk ke dashboard', $panel);
-        $this->assertStringNotContainsString('Mengganti password akun', $panel);
         $this->assertStringContainsString('Admin Uji', $panel);
     }
 
     public function test_the_recent_changes_panel_shows_who_where_and_when_in_indonesian(): void
     {
         ActivityLog::forceCreate([
-            'user_name' => 'Admin Uji', 'action' => 'created', 'menu' => 'Aktivitas Usaha',
-            'detail' => 'Menambahkan aktivitas "Contoh Baru" (kategori: Kat, status: Draft)',
+            'user_name' => 'Admin Uji', 'action' => 'created', 'subject_type' => BusinessActivity::class,
+            'subject_id' => 1, 'subject_label' => 'Contoh Baru', 'changes' => ['category' => 'Kat', 'status' => 'Draft'],
             'created_at' => now()->subHours(3),
         ]);
 

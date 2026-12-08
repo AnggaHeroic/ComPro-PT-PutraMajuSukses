@@ -5,6 +5,8 @@ namespace Tests\Feature\Catalog;
 use App\Models\ActivityImage;
 use App\Models\BusinessActivity;
 use App\Models\ServiceCategory;
+use App\Services\BusinessActivityService;
+use App\Services\ServiceCategoryService;
 use Database\Seeders\ServiceCatalogSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,7 +30,6 @@ class CatalogSchemaTest extends TestCase
         );
 
         $this->assertSame([4, 3, 2, 3, 2], ServiceCategory::ordered()->withCount('activities')->pluck('activities_count')->all());
-        $this->assertSame(0, BusinessActivity::whereNotNull('kbli_code')->count());
     }
 
     public function test_seeder_is_idempotent(): void
@@ -104,12 +105,14 @@ class CatalogSchemaTest extends TestCase
         $this->assertSame(2, BusinessActivity::whereNull('slug')->count());
     }
 
-    public function test_publishing_an_item_without_a_slug_generates_one_in_the_model(): void
+    public function test_publishing_an_item_without_a_slug_generates_one_in_the_service(): void
     {
-        $category = ServiceCategory::factory()->create(['name' => 'Alat & Mesin', 'slug' => null, 'is_published' => true]);
+        $data = ['name' => 'Alat & Mesin', 'description' => 'x', 'is_published' => true];
+
+        $category = app(ServiceCategoryService::class)->store($data);
         $this->assertSame('alat-mesin', $category->slug);
 
-        $activity = BusinessActivity::factory()->for($category, 'category')->create(['name' => 'Alat & Mesin', 'slug' => null]);
+        $activity = app(BusinessActivityService::class)->store([...$data, 'service_category_id' => $category->id]);
         $this->assertSame('alat-mesin', $activity->slug);
     }
 

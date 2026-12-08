@@ -384,7 +384,7 @@ class CategoryCrudTest extends TestCase
         $this->get('/admin/categories?reorder=1')
             ->assertOk()
             ->assertSee('Urut 20')
-            ->assertSee('x-data="reorderList(', false)
+            ->assertSee('x-data="reorderList"', false)
             // Seret memakai pointer events (mouse, sentuh, stylus), bukan drag HTML5 yang tidak jalan di layar sentuh.
             ->assertDontSee('draggable=', false)
             ->assertSee('@pointerdown="down($event)"', false)
@@ -406,8 +406,8 @@ class CategoryCrudTest extends TestCase
     {
         ServiceCategory::factory()->count(3)->create();
 
-        $this->get('/admin/categories?reorder=1&q=a')->assertOk()->assertDontSee('x-data="reorderList(', false);
-        $this->get('/admin/categories?reorder=1&status=draft')->assertOk()->assertDontSee('x-data="reorderList(', false);
+        $this->get('/admin/categories?reorder=1&q=a')->assertOk()->assertDontSee('x-data="reorderList"', false);
+        $this->get('/admin/categories?reorder=1&status=draft')->assertOk()->assertDontSee('x-data="reorderList"', false);
 
         // Toggle dinonaktifkan dengan alasan yang jelas saat ada filter.
         $this->get('/admin/categories?q=a')->assertOk()->assertSee('aria-disabled="true"', false)->assertSee('Hapus pencarian atau filter untuk mengatur urutan.');
@@ -420,13 +420,13 @@ class CategoryCrudTest extends TestCase
         $this->get('/admin/categories')->assertOk()->assertSee('Perlu minimal dua kategori.');
     }
 
-    public function test_reorder_saves_the_new_order_as_json(): void
+    public function test_reorder_saves_the_new_order_and_redirects(): void
     {
         [$a, $b, $c] = ServiceCategory::factory()->count(3)->sequence(['sort_order' => 1], ['sort_order' => 2], ['sort_order' => 3])->create()->all();
 
         $this->putJson('/admin/categories/reorder', ['order' => [$c->id, $a->id, $b->id]])
-            ->assertOk()
-            ->assertJson(['message' => 'Urutan kategori disimpan.']);
+            ->assertRedirect(route('admin.categories.index'))
+            ->assertSessionHas('success', 'Urutan kategori disimpan.');
 
         $this->assertSame([$c->id, $a->id, $b->id], ServiceCategory::ordered()->pluck('id')->all());
         $this->assertSame([1, 2, 3], ServiceCategory::ordered()->pluck('sort_order')->all());
@@ -436,8 +436,8 @@ class CategoryCrudTest extends TestCase
     {
         [$a, $b] = ServiceCategory::factory()->count(2)->sequence(['sort_order' => 1], ['sort_order' => 2])->create()->all();
 
-        $this->putJson('/admin/categories/reorder', ['order' => [$a->id]])->assertStatus(422)->assertJsonValidationErrors('order');
-        $this->putJson('/admin/categories/reorder', ['order' => [$a->id, 9999]])->assertStatus(422)->assertJsonValidationErrors('order');
+        $this->put('/admin/categories/reorder', ['order' => [$a->id]])->assertSessionHas('error');
+        $this->put('/admin/categories/reorder', ['order' => [$a->id, 9999]])->assertSessionHas('error');
         $this->putJson('/admin/categories/reorder', ['order' => [$a->id, $a->id]])->assertStatus(422);
         $this->putJson('/admin/categories/reorder', [])->assertStatus(422);
 
@@ -459,7 +459,7 @@ class CategoryCrudTest extends TestCase
             ['name' => 'Beta Publik', 'slug' => 'beta', 'sort_order' => 2],
         )->create()->all();
 
-        $this->putJson('/admin/categories/reorder', ['order' => [$b->id, $a->id]])->assertOk();
+        $this->putJson('/admin/categories/reorder', ['order' => [$b->id, $a->id]])->assertRedirect();
 
         auth()->logout();
         $this->get('/layanan-jasa')->assertSeeInOrder(['Beta Publik', 'Alfa Publik']);

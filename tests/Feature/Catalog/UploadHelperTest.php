@@ -2,11 +2,11 @@
 
 namespace Tests\Feature\Catalog;
 
+use App\Helpers\UploadHelper;
 use App\Models\ActivityImage;
 use App\Models\BusinessActivity;
-use App\Services\ImageUploader;
+use App\Services\ImageCleanupService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -14,18 +14,15 @@ use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Tests\TestCase;
 
-class ImageUploaderTest extends TestCase
+class UploadHelperTest extends TestCase
 {
     use RefreshDatabase;
-
-    private ImageUploader $uploader;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         Storage::fake('public');
-        $this->uploader = new ImageUploader();
     }
 
     private function info(string $path): array
@@ -35,7 +32,7 @@ class ImageUploaderTest extends TestCase
 
     public function test_jpeg_is_converted_to_webp_and_resized_when_too_wide(): void
     {
-        $path = $this->uploader->store(UploadedFile::fake()->image('foto.jpg', 3200, 1600), 'activities');
+        $path = UploadHelper::store(UploadedFile::fake()->image('foto.jpg', 3200, 1600), 'activities');
 
         $this->assertMatchesRegularExpression('#^activities/[0-9a-f-]{36}\.webp$#', $path);
         Storage::disk('public')->assertExists($path);
@@ -48,7 +45,7 @@ class ImageUploaderTest extends TestCase
 
     public function test_small_image_is_never_upscaled(): void
     {
-        $path = $this->uploader->store(UploadedFile::fake()->image('kecil.png', 640, 480), 'activities');
+        $path = UploadHelper::store(UploadedFile::fake()->image('kecil.png', 640, 480), 'activities');
 
         $info = $this->info($path);
         $this->assertSame(IMAGETYPE_WEBP, $info[2]);
@@ -65,7 +62,7 @@ class ImageUploaderTest extends TestCase
         imagepng($im);
         $png = ob_get_clean();
 
-        $path = $this->uploader->store(UploadedFile::fake()->createWithContent('logo.png', $png), 'settings');
+        $path = UploadHelper::store(UploadedFile::fake()->createWithContent('logo.png', $png), 'settings');
 
         $out = imagecreatefromstring(Storage::disk('public')->get($path));
         $alpha = (imagecolorat($out, 50, 50) >> 24) & 0x7F;
@@ -77,7 +74,7 @@ class ImageUploaderTest extends TestCase
         $file = UploadedFile::fake()->image('besar.png', 1600, 1000);
         $original = filesize($file->getRealPath());
 
-        $path = $this->uploader->store($file, 'activities');
+        $path = UploadHelper::store($file, 'activities');
 
         $this->assertLessThan($original, Storage::disk('public')->size($path));
     }
@@ -87,7 +84,7 @@ class ImageUploaderTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         try {
-            $this->uploader->store(UploadedFile::fake()->createWithContent('palsu.jpg', '<?php echo 1;'), 'activities');
+            UploadHelper::store(UploadedFile::fake()->createWithContent('palsu.jpg', '<?php echo 1;'), 'activities');
         } finally {
             $this->assertSame([], Storage::disk('public')->allFiles());
         }
@@ -97,12 +94,12 @@ class ImageUploaderTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        $this->uploader->store(UploadedFile::fake()->image('a.jpg'), '../etc');
+        UploadHelper::store(UploadedFile::fake()->image('a.jpg'), '../etc');
     }
 
     public function test_validation_rules_reject_svg_and_oversized_files(): void
     {
-        $rules = ['photo' => ImageUploader::rules()];
+        $rules = ['photo' => UploadHelper::rules()];
 
         $svg = UploadedFile::fake()->createWithContent('x.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
         $big = UploadedFile::fake()->image('big.jpg', 100, 100)->size(6000);
@@ -115,35 +112,24 @@ class ImageUploaderTest extends TestCase
 
     public function test_release_skips_external_urls_and_blank_values(): void
     {
-        $this->assertFalse($this->uploader->release('https://images.unsplash.com/a.jpg'));
-        $this->assertFalse($this->uploader->release(null));
-        $this->assertFalse($this->uploader->release('../.env'));
+        $this->assertFalse(app(ImageCleanupService::class)->release('https://images.unsplash.com/a.jpg'));
+        $this->assertFalse(app(ImageCleanupService::class)->release(null));
+        $this->assertFalse(app(ImageCleanupService::class)->release('../.env'));
     }
 
     public function test_release_deletes_unreferenced_file_but_keeps_referenced_one(): void
     {
-        $kept = $this->uploader->store(UploadedFile::fake()->image('a.jpg'), 'activities');
-        $orphan = $this->uploader->store(UploadedFile::fake()->image('b.jpg'), 'activities');
+        $kept = UploadHelper::store(UploadedFile::fake()->image('a.jpg'), 'activities');
+        $orphan = UploadHelper::store(UploadedFile::fake()->image('b.jpg'), 'activities');
 
         ActivityImage::factory()->create(['image_path' => $kept]);
         BusinessActivity::factory()->create(['image_path' => $kept]);
 
-        $this->assertFalse($this->uploader->release($kept));
+        $this->assertFalse(app(ImageCleanupService::class)->release($kept));
         Storage::disk('public')->assertExists($kept);
 
-        $this->assertTrue($this->uploader->release($orphan));
+        $this->assertTrue(app(ImageCleanupService::class)->release($orphan));
         Storage::disk('public')->assertMissing($orphan);
-    }
-
-    public function test_store_from_request_returns_null_without_a_file_and_stores_with_one(): void
-    {
-        $this->assertNull($this->uploader->storeFromRequest(Request::create('/x', 'POST'), 'activities'));
-
-        $request = Request::create('/x', 'POST', [], [], ['cover' => UploadedFile::fake()->image('a.jpg', 300, 200)]);
-        $path = $this->uploader->storeFromRequest($request, 'activities', 'cover');
-
-        $this->assertMatchesRegularExpression('#^activities/[0-9a-f-]{36}\.webp$#', $path);
-        Storage::disk('public')->assertExists($path);
     }
 
     public function test_unreadable_files_become_a_validation_error_on_the_field(): void
@@ -151,7 +137,7 @@ class ImageUploaderTest extends TestCase
         $bad = UploadedFile::fake()->createWithContent('palsu.jpg', 'bukan gambar');
 
         try {
-            $this->uploader->storeFromRequest(Request::create('/x', 'POST', [], [], ['image' => $bad]), 'activities');
+            UploadHelper::storeOrInvalid($bad, 'activities', 'image');
             $this->fail('ValidationException seharusnya dilempar.');
         } catch (ValidationException $e) {
             $this->assertStringContainsString('Gambar tidak dapat diproses', $e->errors()['image'][0]);
@@ -165,7 +151,7 @@ class ImageUploaderTest extends TestCase
         $bad = UploadedFile::fake()->createWithContent('palsu.jpg', 'bukan gambar');
 
         try {
-            $this->uploader->storeOrInvalid($bad, 'activities', 'images', 'Pesan khusus.', errorBag: 'image7');
+            UploadHelper::storeOrInvalid($bad, 'activities', 'images', 'Pesan khusus.', errorBag: 'image7');
             $this->fail('ValidationException seharusnya dilempar.');
         } catch (ValidationException $e) {
             $this->assertSame(['images' => ['Pesan khusus.']], $e->errors());

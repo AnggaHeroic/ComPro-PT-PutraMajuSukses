@@ -17,18 +17,19 @@ class ActivityLogGroupsTest extends TestCase
 
         $this->actingAs(User::factory()->create(['name' => 'Admin Uji']));
 
-        $this->log('created', 'Kategori', 'Menambahkan kategori "Isi Konten Satu" (status: Terbit)', '2026-10-10 09:00:00');
-        $this->log('updated', 'Galeri', 'Mengubah foto di galeri aktivitas "Isi Konten Dua"', '2026-10-11 09:00:00');
-        $this->log('login', 'Akun', 'Masuk ke dashboard', '2026-10-10 08:00:00');
-        $this->log('logout', 'Akun', 'Keluar dari dashboard', '2026-10-10 18:00:00');
-        $this->log('timeout', 'Akun', 'Keluar otomatis (tidak aktif selama 30 menit)', '2026-10-11 20:00:00');
-        $this->log('profile', 'Profil', 'Mengubah informasi profil (yang diubah: Nama)', '2026-10-12 11:00:00');
-        $this->log('password', 'Profil', 'Mengganti password akun', '2026-10-12 10:00:00');
+        $this->log('created', 'Kategori', 'Isi Konten Satu', '2026-10-10 09:00:00', ['status' => 'Terbit']);
+        $this->log('updated', 'Galeri', 'Isi Konten Dua', '2026-10-11 09:00:00', ['fields' => ['Foto']]);
+        $this->log('login', 'Akun', 'Admin Uji', '2026-10-10 08:00:00');
+        $this->log('logout', 'Akun', 'Admin Uji', '2026-10-10 18:00:00');
+        $this->log('timeout', 'Akun', 'Admin Uji', '2026-10-11 20:00:00', ['minutes' => 30]);
     }
 
-    private function log(string $action, string $menu, string $detail, string $at): void
+    private function log(string $action, string $menu, string $label, string $at, ?array $changes = null): void
     {
-        $log = new ActivityLog(['user_name' => 'Admin Uji', 'action' => $action, 'menu' => $menu, 'detail' => $detail]);
+        $log = new ActivityLog([
+            'user_name' => 'Admin Uji', 'action' => $action, 'subject_type' => ActivityLog::SUBJECTS[$menu],
+            'subject_id' => 0, 'subject_label' => $label, 'changes' => $changes,
+        ]);
         $log->created_at = $at;
         $log->save();
     }
@@ -39,8 +40,8 @@ class ActivityLogGroupsTest extends TestCase
             ->assertOk()
             ->assertSee('Isi Konten Satu')->assertSee('Isi Konten Dua')
             ->assertSee('Masuk ke dashboard')->assertSee('Keluar dari dashboard')
-            ->assertSee('tidak aktif selama 30 menit')->assertSee('Mengganti password akun')
-            ->assertSee('7 catatan');
+            ->assertSee('tidak aktif selama 30 menit')
+            ->assertSee('5 catatan');
     }
 
     public function test_the_content_tab_shows_content_changes_only(): void
@@ -49,31 +50,31 @@ class ActivityLogGroupsTest extends TestCase
             ->assertOk()
             ->assertSee('Isi Konten Satu')->assertSee('Isi Konten Dua')
             ->assertDontSee('Masuk ke dashboard')->assertDontSee('Keluar dari dashboard')
-            ->assertDontSee('tidak aktif selama 30 menit')->assertDontSee('Mengganti password akun')
+            ->assertDontSee('tidak aktif selama 30 menit')
             ->assertSee('2 catatan');
     }
 
-    public function test_the_access_tab_shows_logins_logouts_timeouts_and_password_changes(): void
+    public function test_the_access_tab_shows_logins_logouts_and_timeouts(): void
     {
         $this->get('/admin/activity-log?jenis=akses')
             ->assertOk()
             ->assertSee('Masuk ke dashboard')->assertSee('Keluar dari dashboard')
-            ->assertSee('tidak aktif selama 30 menit')->assertSee('Mengganti password akun')
+            ->assertSee('tidak aktif selama 30 menit')
             ->assertDontSee('Isi Konten Satu')->assertDontSee('Isi Konten Dua')
-            ->assertSee('5 catatan');
+            ->assertSee('3 catatan');
     }
 
     public function test_the_all_tab_shows_everything(): void
     {
         $this->get('/admin/activity-log?jenis=semua')
             ->assertOk()
-            ->assertSee('Isi Konten Satu')->assertSee('Masuk ke dashboard')->assertSee('Mengganti password akun')
-            ->assertSee('7 catatan');
+            ->assertSee('Isi Konten Satu')->assertSee('Masuk ke dashboard')
+            ->assertSee('5 catatan');
     }
 
     public function test_an_unknown_tab_falls_back_to_the_default_tab_which_shows_everything(): void
     {
-        $this->get('/admin/activity-log?jenis=sembarang')->assertOk()->assertSee('Isi Konten Satu')->assertSee('Masuk ke dashboard')->assertSee('7 catatan');
+        $this->get('/admin/activity-log?jenis=sembarang')->assertOk()->assertSee('Isi Konten Satu')->assertSee('Masuk ke dashboard')->assertSee('5 catatan');
     }
 
     public function test_the_tabs_show_counts_that_follow_the_search_and_the_date_range(): void
@@ -81,8 +82,8 @@ class ActivityLogGroupsTest extends TestCase
         $html = $this->get('/admin/activity-log')->assertOk()->getContent();
 
         $this->assertMatchesRegularExpression('#Perubahan konten\s*<span[^>]*>2</span>#', $html);
-        $this->assertMatchesRegularExpression('#Akses akun\s*<span[^>]*>5</span>#', $html);
-        $this->assertMatchesRegularExpression('#Semua\s*<span[^>]*>7</span>#', $html);
+        $this->assertMatchesRegularExpression('#Akses akun\s*<span[^>]*>3</span>#', $html);
+        $this->assertMatchesRegularExpression('#Semua\s*<span[^>]*>5</span>#', $html);
 
         // Hitungan di tab ikut tanggal: hanya 10 Oktober.
         $html = $this->get('/admin/activity-log?dari=2026-10-10&sampai=2026-10-10')->getContent();
@@ -90,9 +91,9 @@ class ActivityLogGroupsTest extends TestCase
         $this->assertMatchesRegularExpression('#Akses akun\s*<span[^>]*>2</span>#', $html);
 
         // ... dan ikut pencarian.
-        $html = $this->get('/admin/activity-log?q=Masuk')->getContent();
-        $this->assertMatchesRegularExpression('#Perubahan konten\s*<span[^>]*>0</span>#', $html);
-        $this->assertMatchesRegularExpression('#Akses akun\s*<span[^>]*>1</span>#', $html);
+        $html = $this->get('/admin/activity-log?q=Konten Satu')->getContent();
+        $this->assertMatchesRegularExpression('#Perubahan konten\s*<span[^>]*>1</span>#', $html);
+        $this->assertMatchesRegularExpression('#Akses akun\s*<span[^>]*>0</span>#', $html);
     }
 
     public function test_tab_links_keep_the_search_and_dates_but_drop_menu_and_action(): void
@@ -137,13 +138,13 @@ class ActivityLogGroupsTest extends TestCase
         // Menu "Akun" tidak ada di perubahan konten.
         $this->get('/admin/activity-log?jenis=konten&menu=Akun')->assertSee('2 catatan');
         // Penyaring menu tidak berlaku di akses akun.
-        $this->get('/admin/activity-log?jenis=akses&menu=Kategori')->assertSee('5 catatan');
+        $this->get('/admin/activity-log?jenis=akses&menu=Kategori')->assertSee('3 catatan');
     }
 
     public function test_old_links_with_an_action_or_menu_open_the_tab_that_holds_it(): void
     {
         $this->get('/admin/activity-log?action=timeout')->assertSee('tidak aktif selama 30 menit')->assertDontSee('Isi Konten');
-        $this->get('/admin/activity-log?action=password')->assertSee('Mengganti password akun');
+        $this->get('/admin/activity-log?action=password');
         $this->get('/admin/activity-log?menu=Akun')->assertSee('Masuk ke dashboard')->assertDontSee('Isi Konten');
         $this->get('/admin/activity-log?menu=Galeri')->assertSee('Isi Konten Dua')->assertDontSee('Masuk ke dashboard');
     }
